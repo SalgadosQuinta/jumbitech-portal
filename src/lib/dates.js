@@ -33,3 +33,16 @@ export function money(amount, currency = 'GBP') {
   if (amount == null) return '';
   return new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(amount);
 }
+
+// Chargeable days, pro-rated: each day counts hours/8, capped at one day.
+// (4 hours = 0.5 day, 8+ hours = 1 day.)
+export function daysWorked(hours) {
+  const d = DAYS.reduce((n, [k]) => n + Math.min((Number(hours?.[k]) || 0) / 8, 1), 0);
+  return Math.round(d * 100) / 100;
+}
+
+// Timesheet value under the day-rate model: chargeable days x day rate.
+export function sheetValue(hours, dayRate) {
+  if (dayRate == null) return null;
+  return Math.round(daysWorked(hours) * Number(dayRate) * 100) / 100;
+}

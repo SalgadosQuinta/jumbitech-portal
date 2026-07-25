@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { audit } from '../../lib/audit';
 
@@ -177,7 +178,7 @@ export default function Candidates() {
         <tbody>
           {candidates.map((c) => (
             <tr key={c.id}>
-              <td>{c.full_name || '—'}</td>
+              <td><Link to={`/candidates/${c.id}`}>{c.full_name || c.email}</Link></td>
               <td>{c.email}</td>
               <td className="muted">{c.candidate_profiles?.headline || '—'}</td>
               <td>

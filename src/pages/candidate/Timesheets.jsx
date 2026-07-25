@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
-import { DAYS, mondayOf, weekLabel, sumHours } from '../../lib/dates';
+import { DAYS, mondayOf, weekLabel, sumHours, money, sheetValue } from '../../lib/dates';
 
 export default function Timesheets() {
   const { user } = useAuth();
@@ -18,7 +18,7 @@ export default function Timesheets() {
   const loadHistory = useCallback(async () => {
     const { data } = await supabase
       .from('timesheets')
-      .select('id, week_start, total_hours, status, placement_id')
+      .select('id, week_start, total_hours, status, payment_status, placement_id')
       .order('week_start', { ascending: false });
     setHistory(data || []);
   }, []);
@@ -26,7 +26,7 @@ export default function Timesheets() {
   useEffect(() => {
     supabase
       .from('placements')
-      .select('id, role_title, clients(name)')
+      .select('id, role_title, day_rate, currency, clients(name)')
       .eq('active', true)
       .then(({ data }) => {
         setPlacements(data || []);
@@ -144,13 +144,14 @@ export default function Timesheets() {
         <p className="muted">No timesheets submitted yet.</p>
       ) : (
         <table>
-          <thead><tr><th>Week</th><th>Total hours</th><th>Status</th></tr></thead>
+          <thead><tr><th>Week</th><th>Total hours</th><th>Status</th><th>Payment</th></tr></thead>
           <tbody>
             {history.map((t) => (
               <tr key={t.id}>
                 <td>{weekLabel(t.week_start)}</td>
                 <td>{t.total_hours}</td>
                 <td><span className={`pill ${t.status}`}>{t.status}</span></td>
+                <td><span className={`pill ${t.payment_status === 'paid' ? 'approved' : 'draft'}`}>{t.payment_status || 'pending'}</span></td>
               </tr>
             ))}
           </tbody>

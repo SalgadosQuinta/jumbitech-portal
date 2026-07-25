@@ -6,7 +6,7 @@
 import { JSDOM } from 'jsdom';
 import { readFileSync, existsSync, readdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { mondayOf, sumHours, weekLabel, DAYS } from '../src/lib/dates.js';
+import { mondayOf, sumHours, weekLabel, DAYS, daysWorked, sheetValue } from '../src/lib/dates.js';
 
 let passed = 0, failed = 0;
 function t(name, fn) {
@@ -84,6 +84,23 @@ t('anon key present, service-role key absent from source', () => {
   const cfg = readFileSync('src/lib/config.js', 'utf8');
   ok(cfg.includes('SUPABASE_ANON_KEY'), 'anon key missing');
   ok(!/service_role/i.test(cfg), 'service role must never ship');
+});
+
+t('daysWorked pro-rates part days, capped at one', () => {
+  eq(daysWorked({ mon: 8, tue: 0, wed: 4 }), 1.5);
+  eq(daysWorked({ mon: 12 }), 1);
+  eq(daysWorked({}), 0);
+});
+t('sheetValue is chargeable days x day rate', () => {
+  eq(sheetValue({ mon: 8, tue: 8, wed: 8, thu: 8, fri: 8 }, 550), 2750);
+  eq(sheetValue({ mon: 4 }, 550), 275);
+  eq(sheetValue({ mon: 8 }, null), null);
+});
+t('payment fields are guarded server-side', () => {
+  const m = readFileSync('supabase/migrations/005_payments.sql', 'utf8');
+  ok(m.includes('guard_timesheet_payment'), 'payment guard missing');
+  ok(m.includes('not public.is_staff()'), 'guard does not check staff');
+  ok(m.includes('audit_timesheet_payment'), 'payment audit missing');
 });
 
 // ------------------------------------------------- account control invariants
