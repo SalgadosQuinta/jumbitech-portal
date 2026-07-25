@@ -79,6 +79,13 @@ export default function Placements() {
         </select>
         <label>Day rate</label>
         <input type="number" step="0.01" value={form.day_rate} onChange={(e) => set('day_rate', e.target.value)} />
+        <label>Currency</label>
+        <select value={form.currency} onChange={(e) => set('currency', e.target.value)}>
+          <option value="GBP">GBP - British Pound (£)</option>
+          <option value="USD">USD - US Dollar ($)</option>
+          <option value="EUR">EUR - Euro (€)</option>
+          <option value="KES">KES - Kenyan Shilling</option>
+        </select>
         <label>Start date</label>
         <input type="date" value={form.start_date} onChange={(e) => set('start_date', e.target.value)} />
         <div style={{ marginTop: '1rem' }}>

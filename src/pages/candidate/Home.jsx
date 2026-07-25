@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
-import { money } from '../../lib/dates';
+import { money, sheetValue } from '../../lib/dates';
 
 export default function CandidateHome() {
   const { profile } = useAuth();
   const [placements, setPlacements] = useState([]);
+  const [sheets, setSheets] = useState([]);
 
   useEffect(() => {
     supabase
@@ -14,7 +15,28 @@ export default function CandidateHome() {
       .select('id, role_title, day_rate, currency, active, clients(name)')
       .eq('active', true)
       .then(({ data }) => setPlacements(data || []));
+    supabase
+      .from('timesheets')
+      .select('id, placement_id, hours, status, payment_status')
+      .then(({ data }) => setSheets(data || []));
   }, []);
+
+  // Payment summary, per currency in case placements differ.
+  const totals = {};
+  for (const s of sheets) {
+    const pl = placements.find((p) => p.id === s.placement_id);
+    const v = sheetValue(s.hours, pl?.day_rate);
+    if (v == null) continue;
+    const cur = pl?.currency || 'GBP';
+    totals[cur] = totals[cur] || { owed: 0, paid: 0 };
+    if (s.status === 'approved' && s.payment_status !== 'paid') totals[cur].owed += v;
+    if (s.payment_status === 'paid') totals[cur].paid += v;
+  }
+  const fmt = (key) => {
+    const parts = Object.entries(totals).map(([cur, t]) => money(t[key], cur)).filter(Boolean);
+    return parts.length ? parts.join(' + ') : money(0, placements[0]?.currency || 'GBP');
+  };
+  const awaitingApproval = sheets.filter((s) => s.status === 'submitted').length;
 
   return (
     <div>
@@ -32,6 +54,12 @@ export default function CandidateHome() {
           ))}
         </div>
       )}
+
+      <div className="grid">
+        <Link className="tile" to="/timesheets"><h3>{fmt('owed')}</h3><p>Approved, awaiting payment</p></Link>
+        <Link className="tile" to="/timesheets"><h3>{fmt('paid')}</h3><p>Paid to date</p></Link>
+        <Link className="tile" to="/timesheets"><h3>{awaitingApproval}</h3><p>Timesheets awaiting approval</p></Link>
+      </div>
 
       <div className="grid">
         <Link className="tile" to="/timesheets">
