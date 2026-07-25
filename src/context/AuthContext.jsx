@@ -30,8 +30,27 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let active = true;
 
+    // If tokens arrived via an invite or reset link and the automatic parse
+    // missed them (router race), restore the session manually.
+    const restoreFromHash = async () => {
+      const raw = window.__AUTH_HASH;
+      if (!raw) return null;
+      const params = new URLSearchParams(raw);
+      const access_token = params.get('access_token');
+      const refresh_token = params.get('refresh_token');
+      if (params.get('type') === 'recovery') sessionStorage.setItem('jtp_recovery', '1');
+      if (!access_token || !refresh_token) return null;
+      const { data } = await supabase.auth.setSession({ access_token, refresh_token });
+      window.__AUTH_HASH = undefined;
+      return data?.session ?? null;
+    };
+
     supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
+      if (!data.session) {
+        const restored = await restoreFromHash();
+        if (restored) data = { session: restored };
+      }
       setSession(data.session);
       if (data.session) {
         await loadProfile(data.session.user.id);

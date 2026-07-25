@@ -40,6 +40,12 @@ t('DAYS covers Monday to Sunday', () => {
 });
 
 // ------------------------------------------------------------- built shell
+t('shell captures auth tokens before the router can eat them', () => {
+  const html = readFileSync('docs/index.html', 'utf8');
+  ok(html.includes('__AUTH_HASH'), 'inline token capture missing from built shell');
+  const ctx = readFileSync('src/context/AuthContext.jsx', 'utf8');
+  ok(ctx.includes('setSession({ access_token, refresh_token })'), 'manual session restore missing');
+});
 t('built shell exists with root and manifest', () => {
   ok(existsSync('docs/index.html'), 'docs/index.html missing - run npm run build first');
   const dom = new JSDOM(readFileSync('docs/index.html', 'utf8'));

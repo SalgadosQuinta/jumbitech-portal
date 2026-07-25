@@ -1,14 +1,33 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../context/AuthContext';
 
 // Shown when a user arrives via an invite or recovery link and must set a
 // password before continuing. After saving, the normal flow resumes (MFA
 // enrolment for new users, dashboard for existing).
 export default function SetPassword() {
+  const { hasMfaEnrolled, mfaSatisfied, refreshMfa } = useAuth();
+  const needsMfaFirst = hasMfaEnrolled && !mfaSatisfied;
+  const [code, setCode] = useState('');
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  async function verifyMfa(e) {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    const { data: factors } = await supabase.auth.mfa.listFactors();
+    const totp = factors?.totp?.[0];
+    if (!totp) { setError('No authenticator found on this account. Contact JumbiTech.'); setBusy(false); return; }
+    const { data: challenge, error: cErr } = await supabase.auth.mfa.challenge({ factorId: totp.id });
+    if (cErr) { setError(cErr.message); setBusy(false); return; }
+    const { error: vErr } = await supabase.auth.mfa.verify({ factorId: totp.id, challengeId: challenge.id, code });
+    if (vErr) { setError(vErr.message); setBusy(false); return; }
+    await refreshMfa();
+    setBusy(false);
+  }
 
   async function save(e) {
     e.preventDefault();
@@ -31,6 +50,17 @@ export default function SetPassword() {
       <h1>Set your password</h1>
       <p className="sub">Choose the password you will use to sign in to the JumbiTech portal.</p>
       {error && <div className="card err">{error}</div>}
+      {needsMfaFirst ? (
+        <form onSubmit={verifyMfa}>
+          <p>First, confirm it is you: enter the 6-digit code from your authenticator app.</p>
+          <label htmlFor="code">Authentication code</label>
+          <input id="code" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={6}
+                 value={code} onChange={(e) => setCode(e.target.value)} required autoFocus />
+          <div style={{ marginTop: '1.25rem' }}>
+            <button className="btn" type="submit" disabled={busy}>{busy ? 'Verifying…' : 'Verify'}</button>
+          </div>
+        </form>
+      ) : (
       <form onSubmit={save}>
         <label htmlFor="pw">New password</label>
         <input id="pw" type="password" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={10} autoComplete="new-password" />
@@ -41,6 +71,7 @@ export default function SetPassword() {
           <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save and continue'}</button>
         </div>
       </form>
+      )}
     </div>
   );
 }
