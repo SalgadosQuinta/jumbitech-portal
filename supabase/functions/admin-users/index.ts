@@ -87,16 +87,37 @@ Deno.serve(async (req) => {
     // --------------------------------------------------- edit user details
     if (action === "update") {
       const userId = String(body.user_id ?? "");
-      const patch: Record<string, unknown> = {};
-      if (body.email) patch.email = String(body.email).trim().toLowerCase();
-      if (Object.keys(patch).length) {
-        const { error: upErr } = await admin.auth.admin.updateUserById(userId, { ...patch, email_confirm: true });
+
+      // Account email (the sign-in identity).
+      if (body.email) {
+        const email = String(body.email).trim().toLowerCase();
+        const { error: upErr } = await admin.auth.admin.updateUserById(userId, { email, email_confirm: true });
         if (upErr) return json(400, { error: upErr.message });
-        if (patch.email) await admin.from("profiles").update({ email: patch.email }).eq("id", userId);
+        await admin.from("profiles").update({ email }).eq("id", userId);
       }
-      if (body.full_name !== undefined) {
-        await admin.from("profiles").update({ full_name: String(body.full_name) }).eq("id", userId);
+
+      // Core profile: name, role, client organisation.
+      const prof: Record<string, unknown> = {};
+      if (body.full_name !== undefined) prof.full_name = String(body.full_name);
+      if (body.role !== undefined && ["candidate", "staff", "client"].includes(body.role)) prof.role = body.role;
+      if (body.client_id !== undefined) prof.client_id = body.client_id || null;
+      if (Object.keys(prof).length) {
+        prof.updated_at = new Date().toISOString();
+        const { error: pErr } = await admin.from("profiles").update(prof).eq("id", userId);
+        if (pErr) return json(400, { error: pErr.message });
       }
+
+      // Extended candidate details.
+      const detailKeys = ["headline", "phone", "location", "skills", "bio"] as const;
+      const detail: Record<string, unknown> = {};
+      for (const k of detailKeys) if (body[k] !== undefined) detail[k] = String(body[k]);
+      if (Object.keys(detail).length) {
+        const { error: dErr } = await admin.from("candidate_profiles").upsert({
+          candidate_id: userId, ...detail, updated_at: new Date().toISOString(),
+        });
+        if (dErr) return json(400, { error: dErr.message });
+      }
+
       await auditRow("user.update", userId, { fields: Object.keys(body).filter((k) => k !== "action" && k !== "user_id") });
       return json(200, { ok: true });
     }

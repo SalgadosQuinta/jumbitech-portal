@@ -36,26 +36,7 @@ export default function Candidates() {
     } catch (e) { setMsg({ type: 'err', text: e.message }); }
   }
 
-  async function resetFor(id) {
-    setMsg(null); setActionLink(null);
-    try {
-      const res = await callAdmin({ action: 'reset', user_id: id });
-      setActionLink({ label: 'Password reset link (send this to the user):', link: res.reset_link });
-    } catch (e) { setMsg({ type: 'err', text: e.message }); }
-  }
 
-  async function editUser(c) {
-    const full_name = window.prompt('Full name:', c.full_name || '');
-    if (full_name === null) return;
-    const email = window.prompt('Email:', c.email || '');
-    if (email === null) return;
-    setMsg(null);
-    try {
-      await callAdmin({ action: 'update', user_id: c.id, full_name, email });
-      setMsg({ type: 'ok', text: 'User updated.' });
-      load();
-    } catch (e) { setMsg({ type: 'err', text: e.message }); }
-  }
 
   // Contract upload state.
   const [uploadFor, setUploadFor] = useState('');
@@ -189,8 +170,7 @@ export default function Candidates() {
                 </select>
               </td>
               <td className="row-actions">
-                <button className="btn sm ghost" onClick={() => resetFor(c.id)}>Reset</button>
-                <button className="btn sm ghost" onClick={() => editUser(c)}>Edit</button>
+                <Link className="btn sm ghost" to={`/candidates/${c.id}`}>Manage</Link>
               </td>
             </tr>
           ))}

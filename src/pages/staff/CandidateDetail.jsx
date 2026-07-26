@@ -13,24 +13,84 @@ export default function CandidateDetail() {
   const [detail, setDetail] = useState(null);
   const [placements, setPlacements] = useState([]);
   const [sheets, setSheets] = useState([]);
+  const [clients, setClients] = useState([]);
+  const [edit, setEdit] = useState(null); // form state when editing
+  const [busy, setBusy] = useState(false);
+  const [actionLink, setActionLink] = useState(null);
   const [msg, setMsg] = useState(null);
 
   const load = useCallback(async () => {
-    const [p, cp, pl, ts] = await Promise.all([
-      supabase.from('profiles').select('id, full_name, email, role').eq('id', id).single(),
+    const [p, cp, pl, ts, cl] = await Promise.all([
+      supabase.from('profiles').select('id, full_name, email, role, client_id').eq('id', id).single(),
       supabase.from('candidate_profiles').select('*').eq('candidate_id', id).maybeSingle(),
       supabase.from('placements').select('id, role_title, day_rate, currency, approval_mode, active, clients(name)').eq('candidate_id', id),
       supabase.from('timesheets').select('*').eq('candidate_id', id).order('week_start', { ascending: false }),
+      supabase.from('clients').select('id, name').order('name'),
     ]);
     setProfile(p.data);
     setDetail(cp.data);
     setPlacements(pl.data || []);
     setSheets(ts.data || []);
+    setClients(cl.data || []);
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
 
   const rateFor = (placementId) => placements.find((p) => p.id === placementId);
+
+  async function callAdmin(payload) {
+    const { data, error } = await supabase.functions.invoke('admin-users', { body: payload });
+    if (error) {
+      let d = error.message;
+      try { const ctx = await error.context?.json?.(); if (ctx?.error) d = ctx.error; } catch { /* keep */ }
+      throw new Error(d);
+    }
+    if (data?.error) throw new Error(data.error);
+    return data;
+  }
+
+  function startEdit() {
+    setEdit({
+      full_name: profile.full_name || '',
+      email: profile.email || '',
+      role: profile.role,
+      client_id: profile.client_id || '',
+      headline: detail?.headline || '',
+      phone: detail?.phone || '',
+      location: detail?.location || '',
+      skills: detail?.skills || '',
+      bio: detail?.bio || '',
+    });
+  }
+
+  async function saveEdit() {
+    setBusy(true); setMsg(null);
+    try {
+      await callAdmin({ action: 'update', user_id: id, ...edit });
+      setMsg({ type: 'ok', text: 'User updated.' });
+      setEdit(null);
+      load();
+    } catch (e) { setMsg({ type: 'err', text: e.message }); }
+    setBusy(false);
+  }
+
+  async function resetPassword() {
+    setBusy(true); setMsg(null); setActionLink(null);
+    try {
+      const res = await callAdmin({ action: 'reset', user_id: id });
+      setActionLink(res.reset_link);
+    } catch (e) { setMsg({ type: 'err', text: e.message }); }
+    setBusy(false);
+  }
+
+  async function setActive(active) {
+    setBusy(true); setMsg(null);
+    try {
+      await callAdmin({ action: 'set_active', user_id: id, active });
+      setMsg({ type: 'ok', text: active ? 'Account enabled.' : 'Account disabled.' });
+    } catch (e) { setMsg({ type: 'err', text: e.message }); }
+    setBusy(false);
+  }
 
   async function setPayment(sheet, status) {
     setMsg(null);
@@ -62,6 +122,60 @@ export default function CandidateDetail() {
       <h1>{profile.full_name || profile.email}</h1>
       <p className="sub">{profile.email}{detail?.headline ? ` · ${detail.headline}` : ''}{detail?.location ? ` · ${detail.location}` : ''}</p>
       {msg && <div className={`card ${msg.type}`}>{msg.text}</div>}
+
+      <div className="card accent">
+        <h3 style={{ marginTop: 0 }}>Account administration</h3>
+        {!edit ? (
+          <div className="row-actions" style={{ flexWrap: 'wrap' }}>
+            <button className="btn sm" onClick={startEdit}>Edit details</button>
+            <button className="btn sm ghost" onClick={resetPassword} disabled={busy}>Password reset link</button>
+            <button className="btn sm ghost" onClick={() => setActive(false)} disabled={busy}>Disable account</button>
+            <button className="btn sm ghost" onClick={() => setActive(true)} disabled={busy}>Enable account</button>
+          </div>
+        ) : (
+          <div>
+            <label>Full name</label>
+            <input type="text" value={edit.full_name} onChange={(e) => setEdit((v) => ({ ...v, full_name: e.target.value }))} />
+            <label>Email (sign-in identity)</label>
+            <input type="email" value={edit.email} onChange={(e) => setEdit((v) => ({ ...v, email: e.target.value }))} />
+            <label>Role</label>
+            <select value={edit.role} onChange={(e) => setEdit((v) => ({ ...v, role: e.target.value }))}>
+              <option value="candidate">Candidate</option>
+              <option value="staff">Staff</option>
+              <option value="client">Client</option>
+            </select>
+            {edit.role === 'client' && (
+              <>
+                <label>Client organisation</label>
+                <select value={edit.client_id} onChange={(e) => setEdit((v) => ({ ...v, client_id: e.target.value }))}>
+                  <option value="">None</option>
+                  {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </>
+            )}
+            <label>Headline</label>
+            <input type="text" value={edit.headline} onChange={(e) => setEdit((v) => ({ ...v, headline: e.target.value }))} />
+            <label>Phone</label>
+            <input type="text" value={edit.phone} onChange={(e) => setEdit((v) => ({ ...v, phone: e.target.value }))} />
+            <label>Location</label>
+            <input type="text" value={edit.location} onChange={(e) => setEdit((v) => ({ ...v, location: e.target.value }))} />
+            <label>Skills</label>
+            <input type="text" value={edit.skills} onChange={(e) => setEdit((v) => ({ ...v, skills: e.target.value }))} />
+            <label>About</label>
+            <textarea value={edit.bio} onChange={(e) => setEdit((v) => ({ ...v, bio: e.target.value }))} />
+            <div className="row-actions" style={{ marginTop: '1rem' }}>
+              <button className="btn sm" onClick={saveEdit} disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
+              <button className="btn sm ghost" onClick={() => setEdit(null)}>Cancel</button>
+            </div>
+          </div>
+        )}
+        {actionLink && (
+          <div className="card ok" style={{ marginTop: '1rem' }}>
+            <p><strong>Password reset link (send this to the user):</strong></p>
+            <textarea readOnly value={actionLink} rows={3} onFocus={(e) => e.target.select()} />
+          </div>
+        )}
+      </div>
 
       <div className="grid">
         <div className="tile"><h3>{money(outstanding, currency)}</h3><p>Approved, awaiting payment</p></div>
