@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
-import { DAYS, weekLabel, money, sheetValue, dayLabel, lineValue, periodLabel, periodValue, monthlyDays, monthWeeks } from '../../lib/dates';
+import { DAYS, weekLabel, money, sheetValue, dayLabel, lineValue, periodLabel, periodValue, monthlyDays, monthWeeks, monthDaysFromDates } from '../../lib/dates';
 import { useTestMode } from '../../lib/testMode';
 
 // The workflow screen: every timesheet, what stage it is at, and the action
@@ -182,14 +182,16 @@ export default function TimesheetWorkflow() {
                           <thead><tr><th>Date</th><th>Worked</th><th>Rate</th><th>Notes</th><th style={{ textAlign: 'right' }}>Line total</th></tr></thead>
                           <tbody>
                             {t.period_type === 'monthly'
-                              ? monthWeeks(t.week_start).filter((w) => (Number(t.hours?.[w.key]) || 0) > 0).map((w) => (
-                                  <tr key={w.key}>
-                                    <td style={{ whiteSpace: 'nowrap' }}>{w.label}</td>
-                                    <td>{t.hours[w.key]} days</td>
+                              ? Object.keys(t.hours || {}).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k) && (Number(t.hours[k]) || 0) > 0).sort().map((k) => (
+                                  <tr key={k}>
+                                    <td style={{ whiteSpace: 'nowrap' }}>
+                                      {new Date(k + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
+                                    </td>
+                                    <td>{Number(t.hours[k]) >= 8 ? 'Full day' : 'Half day'}</td>
                                     <td className="muted">{pl?.day_rate != null ? money(pl.day_rate, pl.currency) : '—'}</td>
-                                    <td className="muted">{t.day_notes?.[w.key] || '—'}</td>
+                                    <td className="muted">{t.day_notes?.[k] || '—'}</td>
                                     <td style={{ textAlign: 'right' }}>{pl?.day_rate != null
-                                      ? money(Number(t.hours[w.key]) * (pl.rate_type === 'hourly' ? 8 : 1) * Number(pl.day_rate), pl.currency) : '—'}</td>
+                                      ? money(Math.min(Number(t.hours[k]) / 8, 1) * (pl.rate_type === 'hourly' ? 8 : 1) * Number(pl.day_rate), pl.currency) : '—'}</td>
                                   </tr>
                                 ))
                               : DAYS.filter(([k]) => (Number(t.hours?.[k]) || 0) > 0).map(([k]) => (

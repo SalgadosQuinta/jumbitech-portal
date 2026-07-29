@@ -137,8 +137,12 @@ export function monthlyDays(hours) {
 export function periodValue(periodType, hours, rate, rateType = 'daily') {
   if (rate == null) return null;
   if (periodType === 'monthly') {
-    const days = monthlyDays(hours);
-    const units = rateType === 'hourly' ? days * 8 : days;
+    // Date-keyed sheets (calendar grid) take precedence; w1..w6 sheets are
+    // older records kept working.
+    const dated = Object.keys(hours || {}).some((k) => /^\d{4}-\d{2}-\d{2}$/.test(k));
+    const units = dated
+      ? (rateType === 'hourly' ? monthHoursFromDates(hours) : monthDaysFromDates(hours))
+      : (rateType === 'hourly' ? monthlyDays(hours) * 8 : monthlyDays(hours));
     return Math.round(units * Number(rate) * 100) / 100;
   }
   return sheetValue(hours, rate, rateType);
@@ -150,4 +154,52 @@ export function shiftPeriod(periodType, start, n) {
   if (periodType === 'monthly') d.setMonth(d.getMonth() + n);
   else d.setDate(d.getDate() + n * 7);
   return d.toISOString().slice(0, 10);
+}
+
+
+// ------------------------------------------------- monthly calendar grid
+
+// Weeks of a month as rows of dated cells (Mon..Sun). Cells outside the month
+// are null so the grid still aligns to weekdays.
+export function monthGrid(monthStart) {
+  const first = new Date(monthStart + 'T00:00:00');
+  const year = first.getFullYear(), month = first.getMonth();
+  const lastDay = new Date(year, month + 1, 0).getDate();
+
+  const rows = [];
+  let row = new Array(7).fill(null);
+  for (let d = 1; d <= lastDay; d += 1) {
+    const date = new Date(year, month, d);
+    const col = (date.getDay() + 6) % 7; // Monday = 0
+    row[col] = {
+      key: `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+      day: d,
+      weekend: col > 4,
+    };
+    if (col === 6 || d === lastDay) {
+      rows.push(row);
+      row = new Array(7).fill(null);
+    }
+  }
+  return rows;
+}
+
+// Days worked on a monthly sheet keyed by date: hours/8 per day, capped at 1.
+export function monthDaysFromDates(hours) {
+  let total = 0;
+  for (const k of Object.keys(hours || {})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
+    total += Math.min((Number(hours[k]) || 0) / 8, 1);
+  }
+  return Math.round(total * 100) / 100;
+}
+
+// Total hours on a date-keyed sheet.
+export function monthHoursFromDates(hours) {
+  let total = 0;
+  for (const k of Object.keys(hours || {})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
+    total += Number(hours[k]) || 0;
+  }
+  return Math.round(total * 100) / 100;
 }

@@ -6,7 +6,7 @@
 import { JSDOM } from 'jsdom';
 import { readFileSync, existsSync, readdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { mondayOf, sumHours, weekLabel, DAYS, daysWorked, sheetValue, dayLabel, lineValue, monthWeeks, monthlyDays, periodValue, periodLabel, shiftPeriod, periodStart } from '../src/lib/dates.js';
+import { mondayOf, sumHours, weekLabel, DAYS, daysWorked, sheetValue, dayLabel, lineValue, monthWeeks, monthlyDays, periodValue, periodLabel, shiftPeriod, periodStart, monthGrid, monthDaysFromDates, monthHoursFromDates } from '../src/lib/dates.js';
 
 let passed = 0, failed = 0;
 function t(name, fn) {
@@ -187,6 +187,22 @@ t('month grid covers exactly the days in the month', () => {
     eq(rows.reduce((n, r) => n + r.maxDays, 0), days, `days in ${m}`);
     ok(rows.length >= 4 && rows.length <= 6, `row count for ${m}`);
   }
+});
+t('month calendar grid aligns days to weekdays', () => {
+  const g = monthGrid('2026-07-01');           // July 2026 starts on a Wednesday
+  eq(g[0][0], null, 'Monday of week 1 should be empty');
+  eq(g[0][2].day, 1, '1 Jul should sit under Wednesday');
+  eq(g.length, 5, 'July 2026 spans five week rows');
+  const allDays = g.flat().filter(Boolean);
+  eq(allDays.length, 31, 'all 31 days present exactly once');
+  const feb = monthGrid('2024-02-01').flat().filter(Boolean);
+  eq(feb.length, 29, 'leap year February');
+});
+t('date-keyed monthly sheets total correctly', () => {
+  const h = { '2026-07-01': 8, '2026-07-02': 4, '2026-07-03': 8 };
+  eq(monthDaysFromDates(h), 2.5);
+  eq(monthHoursFromDates(h), 20);
+  eq(periodValue('monthly', h, 550, 'daily'), 1375);
 });
 t('monthly totals and value use days worked per week', () => {
   eq(monthlyDays({ w1: 5, w2: 4.5, w3: 5, w4: 3 }), 17.5);

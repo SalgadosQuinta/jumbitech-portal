@@ -3,7 +3,8 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import {
   DAYS, mondayOf, sumHours, money, dayLabel, lineValue,
-  periodStart, periodLabel, monthWeeks, monthlyDays, periodValue, shiftPeriod,
+  periodStart, periodLabel, monthlyDays, periodValue, shiftPeriod,
+  monthGrid, monthDaysFromDates, monthHoursFromDates,
 } from '../../lib/dates';
 
 export default function Timesheets() {
@@ -69,15 +70,22 @@ export default function Timesheets() {
   }, [placementId, start]);
 
   const locked = existing && ['approved', 'locked'].includes(existing.status);
-  const weeks = monthly ? monthWeeks(start) : [];
-  const totalDays = monthly ? monthlyDays(hours) : sumHours(hours) / 8;
+  const grid = monthly ? monthGrid(start) : [];
+  const totalDays = monthly ? monthDaysFromDates(hours) : sumHours(hours) / 8;
+  const totalHours = monthly ? monthHoursFromDates(hours) : sumHours(hours);
   const value = placement?.day_rate != null
     ? periodValue(monthly ? 'monthly' : 'weekly', hours, placement.day_rate, placement.rate_type)
     : null;
 
   const setDay = (key, v) => setHours((h) => ({ ...h, [key]: Math.max(0, Math.min(24, Number(v) || 0)) }));
   const setDayType = (key, v) => setHours((h) => ({ ...h, [key]: Number(v) }));
-  const setWeekDays = (key, v, max) => setHours((h) => ({ ...h, [key]: Math.max(0, Math.min(max, Number(v) || 0)) }));
+  const cycleDay = (key) => setHours((h) => {
+    const cur = Number(h[key]) || 0;
+    const next = cur === 0 ? 8 : cur === 8 ? 4 : 0; // none -> full -> half -> none
+    const out = { ...h };
+    if (next === 0) delete out[key]; else out[key] = next;
+    return out;
+  });
 
   async function submit() {
     setBusy(true);
@@ -89,7 +97,7 @@ export default function Timesheets() {
       period_type: monthly ? 'monthly' : 'weekly',
       hours,
       day_notes: dayNotes,
-      total_hours: monthly ? monthlyDays(hours) * 8 : sumHours(hours),
+      total_hours: monthly ? monthHoursFromDates(hours) : sumHours(hours),
       notes,
       status: 'submitted',
       updated_at: new Date().toISOString(),
@@ -187,88 +195,101 @@ export default function Timesheets() {
             <div className="card warn">This period is approved and locked. Contact JumbiTech if a change is needed.</div>
           ) : (
             <div className="card">
+              {monthly ? (
+                <>
+                  <p className="muted" style={{ marginTop: 0, fontSize: '.85rem' }}>
+                    Click a day to cycle through full day, half day and not worked.
+                  </p>
+                  <table className="cal">
+                    <thead>
+                      <tr>
+                        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <th key={d}>{d}</th>)}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {grid.map((week, wi) => (
+                        <tr key={wi}>
+                          {week.map((cell, ci) => {
+                            if (!cell) return <td key={ci} className="cal-empty" />;
+                            const h = Number(hours[cell.key]) || 0;
+                            const cls = h >= 8 ? 'cal-full' : h > 0 ? 'cal-half' : (cell.weekend ? 'cal-weekend' : '');
+                            return (
+                              <td key={ci} className={`cal-cell ${cls}`} onClick={() => cycleDay(cell.key)}
+                                  title={`${cell.key} — click to change`}>
+                                <span className="cal-day">{cell.day}</span>
+                                <span className="cal-mark">{h >= 8 ? 'Full' : h > 0 ? 'Half' : ''}</span>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  <table>
+                    <thead><tr><th>Summary</th><th>Days</th><th>Rate</th><th style={{ textAlign: 'right' }}>Total</th></tr></thead>
+                    <tbody>
+                      <tr>
+                        <td>{periodLabel('monthly', start)}</td>
+                        <td>{totalDays.toLocaleString('en-GB')} days{!daily && ` (${totalHours} hours)`}</td>
+                        <td className="muted">{rateLabel}</td>
+                        <td style={{ textAlign: 'right' }}><strong>{value == null ? '—' : money(value, placement.currency)}</strong></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </>
+              ) : (
               <table>
                 <thead>
                   <tr>
-                    <th>{monthly ? 'Week' : 'Date'}</th>
-                    <th>{monthly ? 'Days worked' : 'Worked'}</th>
+                    <th>Date</th>
+                    <th>Worked</th>
                     <th>Rate</th>
                     <th>Notes</th>
                     <th style={{ textAlign: 'right' }}>Line total</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {monthly
-                    ? weeks.map((w) => {
-                        const days = Number(hours[w.key]) || 0;
-                        const lv = placement?.day_rate != null
-                          ? Math.round(days * (daily ? 1 : 8) * Number(placement.day_rate) * 100) / 100
-                          : null;
-                        return (
-                          <tr key={w.key}>
-                            <td style={{ whiteSpace: 'nowrap' }}>{w.label}</td>
-                            <td>
-                              <input type="number" step="0.5" min="0" max={w.maxDays} placeholder="0"
-                                     value={hours[w.key] ?? ''}
-                                     onChange={(e) => setWeekDays(w.key, e.target.value, w.maxDays)} />
-                            </td>
-                            <td className="muted" style={{ whiteSpace: 'nowrap' }}>{rateLabel}</td>
-                            <td>
-                              <input type="text" placeholder="Optional" value={dayNotes[w.key] ?? ''}
-                                     onChange={(e) => setDayNotes((n) => ({ ...n, [w.key]: e.target.value }))} />
-                            </td>
-                            <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                              {lv == null ? '—' : money(lv, placement.currency)}
-                            </td>
-                          </tr>
-                        );
-                      })
-                    : DAYS.map(([key]) => {
-                        const lv = placement?.day_rate != null
-                          ? lineValue(hours[key], placement.day_rate, placement.rate_type) : null;
-                        return (
-                          <tr key={key}>
-                            <td style={{ whiteSpace: 'nowrap' }}>{dayLabel(start, key)}</td>
-                            <td>
-                              {daily ? (
-                                <select value={String(hours[key] ?? 0)} onChange={(e) => setDayType(key, e.target.value)}>
-                                  <option value="0">—</option>
-                                  <option value="4">Half day</option>
-                                  <option value="8">Full day</option>
-                                </select>
-                              ) : (
-                                <input type="number" step="0.25" min="0" max="24" placeholder="0"
-                                       value={hours[key] ?? ''} onChange={(e) => setDay(key, e.target.value)} />
-                              )}
-                            </td>
-                            <td className="muted" style={{ whiteSpace: 'nowrap' }}>{rateLabel}</td>
-                            <td>
-                              <input type="text" placeholder="Optional" value={dayNotes[key] ?? ''}
-                                     onChange={(e) => setDayNotes((n) => ({ ...n, [key]: e.target.value }))} />
-                            </td>
-                            <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                              {lv == null ? '—' : money(lv, placement.currency)}
-                            </td>
-                          </tr>
-                        );
-                      })}
+                  {DAYS.map(([key]) => {
+                    const lv = placement?.day_rate != null
+                      ? lineValue(hours[key], placement.day_rate, placement.rate_type) : null;
+                    return (
+                      <tr key={key}>
+                        <td style={{ whiteSpace: 'nowrap' }}>{dayLabel(start, key)}</td>
+                        <td>
+                          {daily ? (
+                            <select value={String(hours[key] ?? 0)} onChange={(e) => setDayType(key, e.target.value)}>
+                              <option value="0">—</option>
+                              <option value="4">Half day</option>
+                              <option value="8">Full day</option>
+                            </select>
+                          ) : (
+                            <input type="number" step="0.25" min="0" max="24" placeholder="0"
+                                   value={hours[key] ?? ''} onChange={(e) => setDay(key, e.target.value)} />
+                          )}
+                        </td>
+                        <td className="muted" style={{ whiteSpace: 'nowrap' }}>{rateLabel}</td>
+                        <td>
+                          <input type="text" placeholder="Optional" value={dayNotes[key] ?? ''}
+                                 onChange={(e) => setDayNotes((n) => ({ ...n, [key]: e.target.value }))} />
+                        </td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          {lv == null ? '—' : money(lv, placement.currency)}
+                        </td>
+                      </tr>
+                    );
+                  })}
                   <tr>
                     <td><strong>Total</strong></td>
-                    <td>
-                      <strong>
-                        {monthly || daily
-                          ? `${totalDays.toLocaleString('en-GB')} days`
-                          : `${sumHours(hours)} hours`}
-                      </strong>
-                    </td>
-                    <td></td>
-                    <td></td>
+                    <td><strong>{daily ? `${totalDays.toLocaleString('en-GB')} days` : `${sumHours(hours)} hours`}</strong></td>
+                    <td></td><td></td>
                     <td style={{ textAlign: 'right' }}>
                       <strong>{value == null ? '—' : money(value, placement.currency)}</strong>
                     </td>
                   </tr>
                 </tbody>
               </table>
+              )}
 
               {placement?.day_rate != null && (
                 <div className="card ok" style={{ marginTop: '1rem' }}>
@@ -309,7 +330,7 @@ export default function Timesheets() {
               return (
                 <tr key={t.id}>
                   <td>{periodLabel(t.period_type || 'weekly', t.week_start)}</td>
-                  <td>{t.period_type === 'monthly' ? `${monthlyDays(t.hours)} days` : `${t.total_hours} hours`}</td>
+                  <td>{t.period_type === 'monthly' ? `${monthDaysFromDates(t.hours) || monthlyDays(t.hours)} days` : `${t.total_hours} hours`}</td>
                   <td>{v == null ? '—' : money(v, pl?.currency)}</td>
                   <td><span className={`pill ${t.status}`}>{t.status}</span></td>
                   <td>
