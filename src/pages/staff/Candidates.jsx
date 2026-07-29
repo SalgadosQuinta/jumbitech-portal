@@ -3,15 +3,17 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { audit } from '../../lib/audit';
 import { tempPassword } from '../../lib/passwords';
+import { useTestMode } from '../../lib/testMode';
 
 // Candidate management. Staff can see all candidate profiles, promote a user's
 // role, and upload a contract PDF against a candidate.
 export default function Candidates() {
   const [candidates, setCandidates] = useState([]);
+  const [showTest] = useTestMode();
   const [msg, setMsg] = useState(null);
 
   // Invite state.
-  const [invite, setInvite] = useState({ email: '', full_name: '', role: 'candidate', mode: 'password' });
+  const [invite, setInvite] = useState({ email: '', full_name: '', role: 'candidate', mode: 'password', is_test: false });
   const [inviteResult, setInviteResult] = useState(null);
   const [actionLink, setActionLink] = useState(null);
 
@@ -30,12 +32,12 @@ export default function Candidates() {
     setMsg(null); setInviteResult(null);
     if (!invite.email) { setMsg({ type: 'err', text: 'Email is required.' }); return; }
     try {
-      const payload = { action: 'invite', email: invite.email, full_name: invite.full_name, role: invite.role };
+      const payload = { action: 'invite', email: invite.email, full_name: invite.full_name, role: invite.role, is_test: invite.is_test };
       let pw = null;
       if (invite.mode === 'password') { pw = tempPassword(); payload.password = pw; }
       const res = await callAdmin(payload);
       setInviteResult({ ...res, temp_password: pw });
-      setInvite({ email: '', full_name: '', role: 'candidate', mode: 'password' });
+      setInvite({ email: '', full_name: '', role: 'candidate', mode: 'password', is_test: false });
       load();
     } catch (e) { setMsg({ type: 'err', text: e.message }); }
   }
@@ -51,7 +53,7 @@ export default function Candidates() {
   const load = useCallback(async () => {
     const { data } = await supabase
       .from('profiles')
-      .select('id, full_name, email, role, mfa_exempt, candidate_profiles(headline, phone, location, skills)')
+      .select('id, full_name, email, role, mfa_exempt, is_test, candidate_profiles(headline, phone, location, skills)')
       .order('full_name');
     setCandidates(data || []);
   }, []);
@@ -98,7 +100,8 @@ export default function Candidates() {
     setBusy(false);
   }
 
-  const candidateOptions = candidates.filter((c) => c.role === 'candidate');
+  const visible = candidates.filter((c) => showTest || !c.is_test);
+  const candidateOptions = visible.filter((c) => c.role === 'candidate');
 
   return (
     <div>
@@ -119,6 +122,11 @@ export default function Candidates() {
           <option value="staff">Staff</option>
           <option value="client">Client</option>
         </select>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
+          <input type="checkbox" style={{ width: 'auto' }} checked={invite.is_test}
+                 onChange={(e) => setInvite((v) => ({ ...v, is_test: e.target.checked }))} />
+          This is a test account (excluded from live figures)
+        </label>
         <label>Onboarding method</label>
         <select value={invite.mode} onChange={(e) => setInvite((v) => ({ ...v, mode: e.target.value }))}>
           <option value="password">Temporary password (recommended - you send it to them)</option>
@@ -173,7 +181,7 @@ export default function Candidates() {
       <table>
         <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Security</th><th>Actions</th></tr></thead>
         <tbody>
-          {candidates.map((c) => (
+          {visible.map((c) => (
             <tr key={c.id}>
               <td><Link to={`/candidates/${c.id}`}>{c.full_name || c.email}</Link></td>
               <td>{c.email}</td>
@@ -185,7 +193,7 @@ export default function Candidates() {
                   <option value="client">Client</option>
                 </select>
               </td>
-              <td>{c.mfa_exempt
+              <td>{c.is_test && <span className="badge-warn" style={{ marginRight: '.35rem' }}>TEST</span>}{c.mfa_exempt
                 ? <span className="badge-warn">MFA off</span>
                 : <span className="badge-ok">MFA required</span>}</td>
               <td className="row-actions">

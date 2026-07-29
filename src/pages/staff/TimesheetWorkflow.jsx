@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { DAYS, weekLabel, money, sheetValue, dayLabel, lineValue } from '../../lib/dates';
+import { useTestMode } from '../../lib/testMode';
 
 // The workflow screen: every timesheet, what stage it is at, and the action
 // that moves it forward. Stages run submitted -> approved -> paid.
@@ -26,6 +27,7 @@ export default function TimesheetWorkflow() {
   const { user } = useAuth();
   const [sheets, setSheets] = useState([]);
   const [stage, setStage] = useState('awaiting_approval');
+  const [showTest] = useTestMode();
   const [open, setOpen] = useState(null);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -34,16 +36,17 @@ export default function TimesheetWorkflow() {
   const load = useCallback(async () => {
     const { data } = await supabase
       .from('timesheets')
-      .select('*, placements(role_title, rate_type, day_rate, currency, clients(name)), profiles!timesheets_candidate_id_fkey(full_name, email)')
+      .select('*, placements(role_title, rate_type, day_rate, currency, clients(name)), profiles!timesheets_candidate_id_fkey(full_name, email, is_test)')
       .order('week_start', { ascending: false });
     setSheets(data || []);
   }, []);
 
   useEffect(() => { load(); }, [load]);
 
-  const shown = sheets.filter((t) => stage === 'all' || stageOf(t) === stage);
+  const live = sheets.filter((t) => showTest || !t.profiles?.is_test);
+  const shown = live.filter((t) => stage === 'all' || stageOf(t) === stage);
   const counts = {};
-  for (const t of sheets) { const s = stageOf(t); counts[s] = (counts[s] || 0) + 1; }
+  for (const t of live) { const s = stageOf(t); counts[s] = (counts[s] || 0) + 1; }
 
   async function decide(t, decision) {
     setBusy(true); setMsg(null);
@@ -100,12 +103,12 @@ export default function TimesheetWorkflow() {
       if (!open) return;
       const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith('image/'));
       if (!item) return;
-      const t = sheets.find((s) => s.id === open);
+      const t = live.find((s) => s.id === open);
       if (t) uploadProof(t, item.getAsFile());
     }
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [open, sheets]); // eslint-disable-line
+  }, [open, live]); // eslint-disable-line
 
   return (
     <div>
@@ -116,7 +119,7 @@ export default function TimesheetWorkflow() {
       <div className="row-actions" style={{ flexWrap: 'wrap', margin: '1rem 0' }}>
         {STAGES.map(([key, label]) => (
           <button key={key} className={`btn sm ${stage === key ? '' : 'ghost'}`} onClick={() => setStage(key)}>
-            {label}{counts[key] ? ` (${counts[key]})` : key === 'all' ? ` (${sheets.length})` : ''}
+            {label}{counts[key] ? ` (${counts[key]})` : key === 'all' ? ` (${live.length})` : ''}
           </button>
         ))}
       </div>

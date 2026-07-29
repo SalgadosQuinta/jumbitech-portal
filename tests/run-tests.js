@@ -163,6 +163,24 @@ t('payment proofs are private and staff-guarded', () => {
   ok(m.includes('public.mfa_ok()'), 'candidate read must respect MFA rule');
 });
 
+t('test accounts are excluded from live views and totals by default', () => {
+  const home = readFileSync('src/pages/staff/Home.jsx', 'utf8');
+  ok(home.includes('showTest || !s.profiles?.is_test'), 'dashboard financials not filtered');
+  ok(home.includes('liveCandidates'), 'dashboard counts not filtered');
+  const wf = readFileSync('src/pages/staff/TimesheetWorkflow.jsx', 'utf8');
+  ok(wf.includes('showTest || !t.profiles?.is_test'), 'workflow not filtered');
+  const people = readFileSync('src/pages/staff/Candidates.jsx', 'utf8');
+  ok(people.includes('showTest || !c.is_test'), 'people list not filtered');
+  const shell = readFileSync('src/components/Shell.jsx', 'utf8');
+  ok(shell.includes('Show test accounts'), 'toggle missing');
+  ok(shell.includes('do not reflect live totals'), 'test-mode warning banner missing');
+});
+t('test flag changes are audited', () => {
+  const m = readFileSync('supabase/migrations/010_test_accounts.sql', 'utf8');
+  ok(m.includes('audit_test_flag'), 'test flag audit trigger missing');
+  ok(m.includes('is_test boolean not null default false'), 'column must default to live');
+});
+
 // ------------------------------------------------- account control invariants
 t('login page offers no self-registration', () => {
   const login = readFileSync('src/pages/Login.jsx', 'utf8');

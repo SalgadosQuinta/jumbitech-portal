@@ -47,6 +47,7 @@ Deno.serve(async (req) => {
       const email = String(body.email ?? "").trim().toLowerCase();
       const fullName = String(body.full_name ?? "").trim();
       const role = ["candidate", "staff", "client"].includes(body.role) ? body.role : "candidate";
+      const isTest = Boolean(body.is_test);
       if (!email) return json(400, { error: "Email required" });
 
       // Two onboarding modes: a temporary password set by staff (preferred,
@@ -81,7 +82,7 @@ Deno.serve(async (req) => {
       if (!userId) return json(500, { error: "User creation failed" });
 
       // Set the intended role on the profile the signup trigger created.
-      await admin.from("profiles").update({ full_name: fullName, role }).eq("id", userId);
+      await admin.from("profiles").update({ full_name: fullName, role, is_test: isTest }).eq("id", userId);
 
       let setupLink: string | null = null;
       if (!tempPassword) {
@@ -121,6 +122,7 @@ Deno.serve(async (req) => {
       if (body.role !== undefined && ["candidate", "staff", "client"].includes(body.role)) prof.role = body.role;
       if (body.client_id !== undefined) prof.client_id = body.client_id || null;
       if (body.mfa_exempt !== undefined) prof.mfa_exempt = Boolean(body.mfa_exempt);
+      if (body.is_test !== undefined) prof.is_test = Boolean(body.is_test);
       if (Object.keys(prof).length) {
         prof.updated_at = new Date().toISOString();
         const { error: pErr } = await admin.from("profiles").update(prof).eq("id", userId);

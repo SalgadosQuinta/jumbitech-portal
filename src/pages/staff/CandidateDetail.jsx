@@ -23,7 +23,7 @@ export default function CandidateDetail() {
 
   const load = useCallback(async () => {
     const [p, cp, pl, ts, cl] = await Promise.all([
-      supabase.from('profiles').select('id, full_name, email, role, client_id, mfa_exempt').eq('id', id).single(),
+      supabase.from('profiles').select('id, full_name, email, role, client_id, mfa_exempt, is_test').eq('id', id).single(),
       supabase.from('candidate_profiles').select('*').eq('candidate_id', id).maybeSingle(),
       supabase.from('placements').select('id, role_title, rate_type, day_rate, currency, approval_mode, active, clients(name)').eq('candidate_id', id),
       supabase.from('timesheets').select('*').eq('candidate_id', id).order('week_start', { ascending: false }),
@@ -71,6 +71,18 @@ export default function CandidateDetail() {
       await callAdmin({ action: 'update', user_id: id, ...edit });
       setMsg({ type: 'ok', text: 'User updated.' });
       setEdit(null);
+      load();
+    } catch (e) { setMsg({ type: 'err', text: e.message }); }
+    setBusy(false);
+  }
+
+  async function setTest(isTest) {
+    setBusy(true); setMsg(null);
+    try {
+      await callAdmin({ action: 'update', user_id: id, is_test: isTest });
+      setMsg({ type: 'ok', text: isTest
+        ? 'Marked as a test account. It is now hidden from live lists and excluded from financial totals.'
+        : 'Marked as a live account. It now counts towards live figures.' });
       load();
     } catch (e) { setMsg({ type: 'err', text: e.message }); }
     setBusy(false);
@@ -162,6 +174,7 @@ export default function CandidateDetail() {
       <div className="card accent">
         <h3 style={{ marginTop: 0 }}>Account administration</h3>
         <p style={{ marginTop: 0 }}>
+          {profile.is_test && <span className="badge-warn" style={{ marginRight: '.5rem' }}>TEST ACCOUNT</span>}
           Security: {profile.mfa_exempt
             ? <span className="badge-warn">MFA off — password only</span>
             : <span className="badge-ok">MFA required</span>}
@@ -174,6 +187,9 @@ export default function CandidateDetail() {
             <button className="btn sm ghost" onClick={() => setActive(false)} disabled={busy}>Disable account</button>
             <button className="btn sm ghost" onClick={() => setActive(true)} disabled={busy}>Enable account</button>
             <button className="btn sm ghost" onClick={resetMfa} disabled={busy}>Clear authenticator</button>
+            {profile.is_test
+              ? <button className="btn sm ghost" onClick={() => setTest(false)} disabled={busy}>Mark as live account</button>
+              : <button className="btn sm ghost" onClick={() => setTest(true)} disabled={busy}>Mark as test account</button>}
             {profile.mfa_exempt
               ? <button className="btn sm" onClick={() => setMfa(false)} disabled={busy}>Require MFA</button>
               : <button className="btn sm ghost" onClick={() => setMfa(true)} disabled={busy}>Turn MFA off</button>}

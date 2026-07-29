@@ -2,32 +2,36 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { money, sheetValue } from '../../lib/dates';
+import { useTestMode } from '../../lib/testMode';
 
 export default function StaffHome() {
   const [stats, setStats] = useState({ candidates: 0, placements: 0, pending: 0, clients: 0 });
   const [fin, setFin] = useState({ awaitingApproval: {}, approvedUnpaid: {}, paid: {} });
+  const [showTest] = useTestMode();
 
   useEffect(() => {
     (async () => {
-      const [c, p, ts, cl] = await Promise.all([
-        supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'candidate'),
-        supabase.from('placements').select('id', { count: 'exact', head: true }).eq('active', true),
-        supabase.from('timesheets').select('id', { count: 'exact', head: true }).eq('status', 'submitted'),
+      const [c, p, cl] = await Promise.all([
+        supabase.from('profiles').select('id, is_test').eq('role', 'candidate'),
+        supabase.from('placements').select('id, active, profiles!placements_candidate_id_fkey(is_test)'),
         supabase.from('clients').select('id', { count: 'exact', head: true }),
       ]);
+      const liveCandidates = (c.data || []).filter((r) => showTest || !r.is_test);
+      const livePlacements = (p.data || []).filter((r) => r.active && (showTest || !r.profiles?.is_test));
       setStats({
-        candidates: c.count || 0,
-        placements: p.count || 0,
-        pending: ts.count || 0,
+        candidates: liveCandidates.length,
+        placements: livePlacements.length,
+        pending: 0, // set below once sheets are filtered
         clients: cl.count || 0,
       });
 
       // Financial rollup across every timesheet, grouped by currency.
       const { data: sheets } = await supabase
         .from('timesheets')
-        .select('hours, status, payment_status, placements(rate_type, day_rate, currency)');
+        .select('hours, status, payment_status, placements(rate_type, day_rate, currency), profiles!timesheets_candidate_id_fkey(is_test)');
+      const liveSheets = (sheets || []).filter((s) => showTest || !s.profiles?.is_test);
       const acc = { awaitingApproval: {}, approvedUnpaid: {}, paid: {} };
-      for (const s of sheets || []) {
+      for (const s of liveSheets) {
         const pl = s.placements;
         const v = sheetValue(s.hours, pl?.day_rate, pl?.rate_type);
         if (v == null) continue;
@@ -39,8 +43,9 @@ export default function StaffHome() {
         acc[bucket][cur] = (acc[bucket][cur] || 0) + v;
       }
       setFin(acc);
+      setStats((st) => ({ ...st, pending: liveSheets.filter((s) => s.status === 'submitted').length }));
     })();
-  }, []);
+  }, [showTest]);
 
   // Format a per-currency bucket, e.g. "£4,400 + $1,200".
   const fmt = (bucket) => {
