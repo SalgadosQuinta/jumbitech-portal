@@ -26,7 +26,7 @@ export default function Timesheets() {
   useEffect(() => {
     supabase
       .from('placements')
-      .select('id, role_title, day_rate, currency, clients(name)')
+      .select('id, role_title, rate_type, day_rate, currency, clients(name)')
       .eq('active', true)
       .then(({ data }) => {
         setPlacements(data || []);
@@ -52,6 +52,14 @@ export default function Timesheets() {
   }, [placementId, weekStart]);
 
   const locked = existing && ['approved', 'locked'].includes(existing.status);
+  const placement = placements.find((p) => p.id === placementId);
+  const daily = (placement?.rate_type || 'daily') === 'daily';
+
+  function setDayType(key, value) {
+    // Daily placements store a full day as 8 hours, a half day as 4, none as 0,
+    // keeping the underlying data consistent with hourly placements.
+    setHours((h) => ({ ...h, [key]: Number(value) }));
+  }
 
   function setDay(key, value) {
     const v = Math.max(0, Math.min(24, Number(value) || 0));
@@ -118,15 +126,25 @@ export default function Timesheets() {
           ) : (
             <div className="card">
               <table>
-                <thead><tr><th>Day</th><th>Hours</th></tr></thead>
+                <thead><tr><th>Day</th><th>{daily ? 'Worked' : 'Hours'}</th></tr></thead>
                 <tbody>
                   {DAYS.map(([key, label]) => (
                     <tr key={key}>
                       <td>{label}</td>
-                      <td><input type="number" step="0.25" min="0" max="24" value={hours[key] ?? ''} onChange={(e) => setDay(key, e.target.value)} /></td>
+                      <td>
+                        {daily ? (
+                          <select value={String(hours[key] ?? 0)} onChange={(e) => setDayType(key, e.target.value)}>
+                            <option value="0">—</option>
+                            <option value="4">Half day</option>
+                            <option value="8">Full day</option>
+                          </select>
+                        ) : (
+                          <input type="number" step="0.25" min="0" max="24" value={hours[key] ?? ''} onChange={(e) => setDay(key, e.target.value)} />
+                        )}
+                      </td>
                     </tr>
                   ))}
-                  <tr><td><strong>Total</strong></td><td><strong>{sumHours(hours)}</strong></td></tr>
+                  <tr><td><strong>Total</strong></td><td><strong>{daily ? `${(sumHours(hours) / 8).toLocaleString('en-GB')} days` : `${sumHours(hours)} hours`}</strong></td></tr>
                 </tbody>
               </table>
               <label htmlFor="notes">Notes</label>

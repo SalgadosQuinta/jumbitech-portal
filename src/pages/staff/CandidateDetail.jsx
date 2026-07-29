@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { weekLabel, money, daysWorked, sheetValue } from '../../lib/dates';
+import { tempPassword } from '../../lib/passwords';
 
 // Staff view of a single candidate: profile, placements, and every timesheet
 // with its value (days worked x day rate), approval state, and payment state.
@@ -23,7 +24,7 @@ export default function CandidateDetail() {
     const [p, cp, pl, ts, cl] = await Promise.all([
       supabase.from('profiles').select('id, full_name, email, role, client_id').eq('id', id).single(),
       supabase.from('candidate_profiles').select('*').eq('candidate_id', id).maybeSingle(),
-      supabase.from('placements').select('id, role_title, day_rate, currency, approval_mode, active, clients(name)').eq('candidate_id', id),
+      supabase.from('placements').select('id, role_title, rate_type, day_rate, currency, approval_mode, active, clients(name)').eq('candidate_id', id),
       supabase.from('timesheets').select('*').eq('candidate_id', id).order('week_start', { ascending: false }),
       supabase.from('clients').select('id, name').order('name'),
     ]);
@@ -74,6 +75,16 @@ export default function CandidateDetail() {
     setBusy(false);
   }
 
+  async function setTempPassword() {
+    setBusy(true); setMsg(null); setActionLink(null);
+    try {
+      const pw = tempPassword();
+      await callAdmin({ action: 'set_password', user_id: id, password: pw });
+      setMsg({ type: 'ok', text: `Temporary password set (shown once - send it to the user, they must change it on sign-in): ${pw}` });
+    } catch (e) { setMsg({ type: 'err', text: e.message }); }
+    setBusy(false);
+  }
+
   async function resetPassword() {
     setBusy(true); setMsg(null); setActionLink(null);
     try {
@@ -109,7 +120,7 @@ export default function CandidateDetail() {
   let outstanding = 0, paid = 0, currency = 'GBP';
   for (const s of sheets) {
     const pl = rateFor(s.placement_id);
-    const v = sheetValue(s.hours, pl?.day_rate);
+    const v = sheetValue(s.hours, pl?.day_rate, pl?.rate_type);
     if (v == null) continue;
     currency = pl?.currency || 'GBP';
     if (s.status === 'approved' && s.payment_status !== 'paid') outstanding += v;
@@ -128,6 +139,7 @@ export default function CandidateDetail() {
         {!edit ? (
           <div className="row-actions" style={{ flexWrap: 'wrap' }}>
             <button className="btn sm" onClick={startEdit}>Edit details</button>
+            <button className="btn sm ghost" onClick={setTempPassword} disabled={busy}>Set temporary password</button>
             <button className="btn sm ghost" onClick={resetPassword} disabled={busy}>Password reset link</button>
             <button className="btn sm ghost" onClick={() => setActive(false)} disabled={busy}>Disable account</button>
             <button className="btn sm ghost" onClick={() => setActive(true)} disabled={busy}>Enable account</button>
@@ -208,7 +220,7 @@ export default function CandidateDetail() {
           <tbody>
             {sheets.map((s) => {
               const pl = rateFor(s.placement_id);
-              const v = sheetValue(s.hours, pl?.day_rate);
+              const v = sheetValue(s.hours, pl?.day_rate, pl?.rate_type);
               return (
                 <tr key={s.id}>
                   <td>{weekLabel(s.week_start)}</td>

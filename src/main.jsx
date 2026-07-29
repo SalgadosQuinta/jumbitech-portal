@@ -43,7 +43,7 @@ function Protected() {
   if (!session) return <Login />;
 
   // Invited users and password-recovery arrivals must set a password first.
-  const needsPassword = user?.user_metadata?.invited === true || sessionStorage.getItem('jtp_recovery') === '1';
+  const needsPassword = user?.user_metadata?.invited === true || user?.user_metadata?.must_set_password === true || sessionStorage.getItem('jtp_recovery') === '1';
   if (needsPassword) return <SetPassword />;
 
   // Force MFA: if no factor enrolled, or enrolled but this session has not yet

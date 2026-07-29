@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 
 export default function Login() {
-  const [mode, setMode] = useState('signin'); // signin | mfa
+  const [mode, setMode] = useState('signin'); // signin | mfa | otp
+  const [sent, setSent] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -37,6 +38,19 @@ export default function Login() {
     window.location.reload();
   }
 
+  async function sendLink(e) {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    const { error: otpErr } = await supabase.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false },
+    });
+    if (otpErr) { setError(otpErr.message); setBusy(false); return; }
+    setSent(true);
+    setBusy(false);
+  }
+
   async function verify(e) {
     e.preventDefault();
     setError('');
@@ -68,6 +82,32 @@ export default function Login() {
           <div style={{ marginTop: '1.25rem' }}>
             <button className="btn" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
           </div>
+          <p className="muted" style={{ marginTop: '1rem' }}>
+            Trouble signing in?{' '}
+            <a href="#" onClick={(e) => { e.preventDefault(); setError(''); setSent(false); setMode('otp'); }}>Email me a sign-in link</a>
+          </p>
+        </form>
+      )}
+
+      {mode === 'otp' && (
+        <form onSubmit={sendLink}>
+          {sent ? (
+            <div className="card ok">
+              <p>If that email has a portal account, a sign-in link is on its way. Open it on this device. Delivery can take a few minutes; check spam too.</p>
+            </div>
+          ) : (
+            <>
+              <p>Enter your account email and we will send a one-time sign-in link.</p>
+              <label htmlFor="otpemail">Email</label>
+              <input id="otpemail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" />
+              <div style={{ marginTop: '1.25rem' }}>
+                <button className="btn" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Send sign-in link'}</button>
+              </div>
+            </>
+          )}
+          <p className="muted" style={{ marginTop: '1rem' }}>
+            <a href="#" onClick={(e) => { e.preventDefault(); setError(''); setMode('signin'); }}>Back to password sign-in</a>
+          </p>
         </form>
       )}
 

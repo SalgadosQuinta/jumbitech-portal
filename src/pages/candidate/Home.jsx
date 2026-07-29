@@ -12,7 +12,7 @@ export default function CandidateHome() {
   useEffect(() => {
     supabase
       .from('placements')
-      .select('id, role_title, day_rate, currency, active, clients(name)')
+      .select('id, role_title, rate_type, day_rate, currency, active, clients(name)')
       .eq('active', true)
       .then(({ data }) => setPlacements(data || []));
     supabase
@@ -25,7 +25,7 @@ export default function CandidateHome() {
   const totals = {};
   for (const s of sheets) {
     const pl = placements.find((p) => p.id === s.placement_id);
-    const v = sheetValue(s.hours, pl?.day_rate);
+    const v = sheetValue(s.hours, pl?.day_rate, pl?.rate_type);
     if (v == null) continue;
     const cur = pl?.currency || 'GBP';
     totals[cur] = totals[cur] || { owed: 0, paid: 0 };

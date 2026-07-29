@@ -11,12 +11,12 @@ export default function Placements() {
 
   const [form, setForm] = useState({
     candidate_id: '', client_id: '', role_title: '', approval_mode: 'jumbitech',
-    day_rate: '', currency: 'GBP', start_date: '',
+    rate_type: 'daily', day_rate: '', currency: 'GBP', start_date: '',
   });
 
   const load = useCallback(async () => {
     const [p, c, cl] = await Promise.all([
-      supabase.from('placements').select('id, role_title, approval_mode, day_rate, currency, active, start_date, profiles!placements_candidate_id_fkey(full_name, email), clients(name)').order('created_at', { ascending: false }),
+      supabase.from('placements').select('id, role_title, approval_mode, rate_type, day_rate, currency, active, start_date, profiles!placements_candidate_id_fkey(full_name, email), clients(name)').order('created_at', { ascending: false }),
       supabase.from('profiles').select('id, full_name, email').eq('role', 'candidate').order('full_name'),
       supabase.from('clients').select('id, name').order('name'),
     ]);
@@ -38,6 +38,7 @@ export default function Placements() {
       client_id: form.client_id || null,
       role_title: form.role_title,
       approval_mode: form.approval_mode,
+      rate_type: form.rate_type,
       day_rate: form.day_rate ? Number(form.day_rate) : null,
       currency: form.currency,
       start_date: form.start_date || null,
@@ -45,7 +46,7 @@ export default function Placements() {
     if (error) setMsg({ type: 'err', text: error.message });
     else {
       setMsg({ type: 'ok', text: 'Placement created.' });
-      setForm({ candidate_id: '', client_id: '', role_title: '', approval_mode: 'jumbitech', day_rate: '', currency: 'GBP', start_date: '' });
+      setForm({ candidate_id: '', client_id: '', role_title: '', approval_mode: 'jumbitech', rate_type: 'daily', day_rate: '', currency: 'GBP', start_date: '' });
       load();
     }
     setBusy(false);
@@ -77,7 +78,12 @@ export default function Placements() {
           <option value="client">Client approves</option>
           <option value="auto">Auto-approve</option>
         </select>
-        <label>Day rate</label>
+        <label>Rate type</label>
+        <select value={form.rate_type} onChange={(e) => set('rate_type', e.target.value)}>
+          <option value="daily">Daily rate (timesheets record full or half days)</option>
+          <option value="hourly">Hourly rate (timesheets record hours)</option>
+        </select>
+        <label>{form.rate_type === 'hourly' ? 'Hourly rate' : 'Day rate'}</label>
         <input type="number" step="0.01" value={form.day_rate} onChange={(e) => set('day_rate', e.target.value)} />
         <label>Currency</label>
         <select value={form.currency} onChange={(e) => set('currency', e.target.value)}>
@@ -103,7 +109,7 @@ export default function Placements() {
               <td>{p.clients?.name || '—'}</td>
               <td>{p.role_title || '—'}</td>
               <td>{p.approval_mode}</td>
-              <td>{p.day_rate ? money(p.day_rate, p.currency) : '—'}</td>
+              <td>{p.day_rate ? `${money(p.day_rate, p.currency)}/${p.rate_type === 'hourly' ? 'hour' : 'day'}` : '—'}</td>
               <td>{p.active ? 'Yes' : 'No'}</td>
             </tr>
           ))}

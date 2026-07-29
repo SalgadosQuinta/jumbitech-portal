@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { audit } from '../../lib/audit';
+import { tempPassword } from '../../lib/passwords';
 
 // Candidate management. Staff can see all candidate profiles, promote a user's
 // role, and upload a contract PDF against a candidate.
@@ -10,7 +11,7 @@ export default function Candidates() {
   const [msg, setMsg] = useState(null);
 
   // Invite state.
-  const [invite, setInvite] = useState({ email: '', full_name: '', role: 'candidate' });
+  const [invite, setInvite] = useState({ email: '', full_name: '', role: 'candidate', mode: 'password' });
   const [inviteResult, setInviteResult] = useState(null);
   const [actionLink, setActionLink] = useState(null);
 
@@ -29,9 +30,12 @@ export default function Candidates() {
     setMsg(null); setInviteResult(null);
     if (!invite.email) { setMsg({ type: 'err', text: 'Email is required.' }); return; }
     try {
-      const res = await callAdmin({ action: 'invite', ...invite });
-      setInviteResult(res);
-      setInvite({ email: '', full_name: '', role: 'candidate' });
+      const payload = { action: 'invite', email: invite.email, full_name: invite.full_name, role: invite.role };
+      let pw = null;
+      if (invite.mode === 'password') { pw = tempPassword(); payload.password = pw; }
+      const res = await callAdmin(payload);
+      setInviteResult({ ...res, temp_password: pw });
+      setInvite({ email: '', full_name: '', role: 'candidate', mode: 'password' });
       load();
     } catch (e) { setMsg({ type: 'err', text: e.message }); }
   }
@@ -115,12 +119,24 @@ export default function Candidates() {
           <option value="staff">Staff</option>
           <option value="client">Client</option>
         </select>
+        <label>Onboarding method</label>
+        <select value={invite.mode} onChange={(e) => setInvite((v) => ({ ...v, mode: e.target.value }))}>
+          <option value="password">Temporary password (recommended - you send it to them)</option>
+          <option value="link">Emailed setup link</option>
+        </select>
         <div style={{ marginTop: '1rem' }}>
           <button className="btn" onClick={sendInvite}>Create and invite</button>
         </div>
         {inviteResult && (
           <div className="card ok" style={{ marginTop: '1rem' }}>
-            <p>Account created. {inviteResult.emailed ? 'An invite email has been attempted.' : 'The invite email could not be sent.'}</p>
+            {inviteResult.temp_password ? (
+              <>
+                <p>Account created. Send the user this temporary password - it is shown once, and they must choose their own on first sign-in:</p>
+                <h2 style={{ letterSpacing: '2px', marginTop: 0 }}>{inviteResult.temp_password}</h2>
+              </>
+            ) : (
+              <p>Account created. {inviteResult.emailed ? 'An invite email has been attempted.' : 'The invite email could not be sent.'}</p>
+            )}
             {inviteResult.setup_link && (
               <>
                 <p><strong>Setup link (send this to the user):</strong></p>

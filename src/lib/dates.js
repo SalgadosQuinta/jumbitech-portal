@@ -41,8 +41,10 @@ export function daysWorked(hours) {
   return Math.round(d * 100) / 100;
 }
 
-// Timesheet value under the day-rate model: chargeable days x day rate.
-export function sheetValue(hours, dayRate) {
-  if (dayRate == null) return null;
-  return Math.round(daysWorked(hours) * Number(dayRate) * 100) / 100;
+// Timesheet value. Daily placements: chargeable days x day rate.
+// Hourly placements: total hours x hourly rate.
+export function sheetValue(hours, rate, rateType = 'daily') {
+  if (rate == null) return null;
+  const units = rateType === 'hourly' ? sumHours(hours) : daysWorked(hours);
+  return Math.round(units * Number(rate) * 100) / 100;
 }

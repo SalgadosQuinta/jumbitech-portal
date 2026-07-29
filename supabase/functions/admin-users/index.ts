@@ -49,14 +49,30 @@ Deno.serve(async (req) => {
       const role = ["candidate", "staff", "client"].includes(body.role) ? body.role : "candidate";
       if (!email) return json(400, { error: "Email required" });
 
-      // Try to send the invite email (built-in mailer; may be rate limited).
+      // Two onboarding modes: a temporary password set by staff (preferred,
+      // no email dependency), or the emailed invite link.
+      const tempPassword = body.password ? String(body.password) : null;
       let emailed = false;
-      const { data: invited, error: invErr } = await admin.auth.admin.inviteUserByEmail(email, {
-        data: { full_name: fullName, invited: true },
-      });
-      let userId = invited?.user?.id ?? null;
-      if (!invErr) emailed = true;
-      if (invErr && !/already/i.test(invErr.message)) return json(400, { error: invErr.message });
+      let userId: string | null = null;
+
+      if (tempPassword) {
+        if (tempPassword.length < 10) return json(400, { error: "Temporary password must be at least 10 characters" });
+        const { data: created, error: cErr } = await admin.auth.admin.createUser({
+          email,
+          password: tempPassword,
+          email_confirm: true,
+          user_metadata: { full_name: fullName, invited: true },
+        });
+        if (cErr) return json(400, { error: cErr.message });
+        userId = created?.user?.id ?? null;
+      } else {
+        const { data: invited, error: invErr } = await admin.auth.admin.inviteUserByEmail(email, {
+          data: { full_name: fullName, invited: true },
+        });
+        userId = invited?.user?.id ?? null;
+        if (!invErr) emailed = true;
+        if (invErr && !/already/i.test(invErr.message)) return json(400, { error: invErr.message });
+      }
 
       if (!userId) {
         const { data: found } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
@@ -67,10 +83,13 @@ Deno.serve(async (req) => {
       // Set the intended role on the profile the signup trigger created.
       await admin.from("profiles").update({ full_name: fullName, role }).eq("id", userId);
 
-      // Always produce a link staff can copy and send manually.
-      const { data: linkData } = await admin.auth.admin.generateLink({ type: "recovery", email });
-      await auditRow("user.invite", userId, { email, role, emailed });
-      return json(200, { ok: true, emailed, user_id: userId, setup_link: linkData?.properties?.action_link ?? null });
+      let setupLink: string | null = null;
+      if (!tempPassword) {
+        const { data: linkData } = await admin.auth.admin.generateLink({ type: "recovery", email });
+        setupLink = linkData?.properties?.action_link ?? null;
+      }
+      await auditRow("user.invite", userId, { email, role, emailed, mode: tempPassword ? "password" : "link" });
+      return json(200, { ok: true, emailed, user_id: userId, setup_link: setupLink });
     }
 
     // ------------------------------------------ password reset for a user
@@ -119,6 +138,23 @@ Deno.serve(async (req) => {
       }
 
       await auditRow("user.update", userId, { fields: Object.keys(body).filter((k) => k !== "action" && k !== "user_id") });
+      return json(200, { ok: true });
+    }
+
+    // -------------------------------- staff sets a temporary password directly
+    if (action === "set_password") {
+      const userId = String(body.user_id ?? "");
+      const password = String(body.password ?? "");
+      if (password.length < 10) return json(400, { error: "Temporary password must be at least 10 characters" });
+      const { data: u } = await admin.auth.admin.getUserById(userId);
+      if (!u?.user) return json(404, { error: "User not found" });
+      const meta = { ...(u.user.user_metadata ?? {}), must_set_password: true };
+      const { error: pErr } = await admin.auth.admin.updateUserById(userId, {
+        password,
+        user_metadata: meta,
+      });
+      if (pErr) return json(400, { error: pErr.message });
+      await auditRow("user.temp_password", userId, {});
       return json(200, { ok: true });
     }
 

@@ -97,10 +97,18 @@ t('daysWorked pro-rates part days, capped at one', () => {
   eq(daysWorked({ mon: 12 }), 1);
   eq(daysWorked({}), 0);
 });
-t('sheetValue is chargeable days x day rate', () => {
+t('sheetValue: daily = chargeable days x rate', () => {
   eq(sheetValue({ mon: 8, tue: 8, wed: 8, thu: 8, fri: 8 }, 550), 2750);
-  eq(sheetValue({ mon: 4 }, 550), 275);
+  eq(sheetValue({ mon: 4 }, 550, 'daily'), 275);
   eq(sheetValue({ mon: 8 }, null), null);
+});
+t('sheetValue: hourly = total hours x rate', () => {
+  eq(sheetValue({ mon: 7.5, tue: 6 }, 40, 'hourly'), 540);
+  eq(sheetValue({}, 40, 'hourly'), 0);
+});
+t('rate_type migration exists and is constrained', () => {
+  const m = readFileSync('supabase/migrations/006_rate_type.sql', 'utf8');
+  ok(m.includes("check (rate_type in ('daily', 'hourly'))"), 'rate_type constraint missing');
 });
 t('payment fields are guarded server-side', () => {
   const m = readFileSync('supabase/migrations/005_payments.sql', 'utf8');

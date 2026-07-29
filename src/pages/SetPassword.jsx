@@ -37,7 +37,7 @@ export default function SetPassword() {
     setBusy(true);
     const { error: upErr } = await supabase.auth.updateUser({
       password: pw,
-      data: { invited: false },
+      data: { invited: false, must_set_password: false },
     });
     if (upErr) { setError(upErr.message); setBusy(false); return; }
     sessionStorage.removeItem('jtp_recovery');
