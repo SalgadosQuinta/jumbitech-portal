@@ -256,8 +256,8 @@ t('candidates are told when a timesheet is returned', () => {
 t('candidates are told how to complete a timesheet', () => {
   const c = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
   ok(c.includes('How to complete your timesheet'), 'guidance heading missing');
-  ok(c.includes('full day') && c.includes('half day'), 'day options not explained');
-  ok(c.includes('Click a date'), 'day selection instruction missing');
+  ok(c.includes('Full') && c.includes('Half'), 'day options not explained');
+  ok(c.includes('dropdown on each date'), 'day selection instruction missing');
   ok(c.includes('Submit timesheet</strong>'), 'submit step missing');
 });
 
@@ -310,8 +310,10 @@ t('unaccounted weekdays are detected, weekends ignored', () => {
 });
 t('candidates are prompted about unaccounted days', () => {
   const c = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
-  ok(c.includes('not yet accounted for'), 'missing-day prompt absent');
+  ok(c.includes('still marked'), 'missing-day prompt absent');
   ok(c.includes('applyDayType'), 'day type picker missing');
+  ok(c.includes('cal-select'), 'in-cell dropdown missing');
+  ok(!c.includes('selectedDay'), 'old two-step selection panel should be gone');
 });
 
 // ------------------------------------------------- account control invariants

@@ -16,7 +16,6 @@ export default function Timesheets() {
   const [hours, setHours] = useState({});
   const [dayNotes, setDayNotes] = useState({});
   const [dayTypes, setDayTypes] = useState({});
-  const [selectedDay, setSelectedDay] = useState(null);
   const [notes, setNotes] = useState('');
   const [existing, setExisting] = useState(null);
   const [history, setHistory] = useState([]);
@@ -68,7 +67,6 @@ export default function Timesheets() {
         setHours(data?.hours || {});
         setDayNotes(data?.day_notes || {});
         setDayTypes(data?.day_types || {});
-        setSelectedDay(null);
         setNotes(data?.notes || '');
         setMsg(null);
       });
@@ -223,11 +221,9 @@ export default function Timesheets() {
                   <div className="card accent" style={{ marginTop: 0 }}>
                     <h3 style={{ margin: '0 0 .5rem', fontSize: '1rem' }}>How to complete your timesheet</h3>
                     <ol className="how-to">
-                      <li><strong>Click a date</strong> to open the options for that day.</li>
-                      <li>Choose <span className="chip chip-full">full day</span> or <span className="chip chip-half">half day</span> if you worked, or the reason you did not: public holiday, annual leave, sick, or not a working day.</li>
-                      <li>Add a note if anything needs explaining.</li>
-                      <li>Every weekday should be accounted for. Any left blank are listed below the calendar.</li>
-                      <li>Check the total days and value, then <strong>Submit timesheet</strong>.</li>
+                      <li>Use the dropdown on each date to choose <strong>Full</strong>, <strong>Half</strong>, or the reason you did not work.</li>
+                      <li>Every weekday should be set. Dashed days are not yet done.</li>
+                      <li>Check the total and value, then <strong>Submit timesheet</strong>.</li>
                     </ol>
                     <p className="muted" style={{ margin: '.5rem 0 0', fontSize: '.85rem' }}>
                       JumbiTech will review and approve it. You can come back and change it any time before it is approved.
@@ -245,22 +241,22 @@ export default function Timesheets() {
                           {week.map((cell, ci) => {
                             if (!cell) return <td key={ci} className="cal-empty" />;
                             const h = Number(hours[cell.key]) || 0;
-                            const tKey = dayTypes[cell.key];
-                            const meta = dayTypeMeta(tKey);
-                            const unexplained = !cell.weekend && h === 0 && !tKey;
+                            const tKey = dayTypes[cell.key] || '';
                             const cls = h >= 8 ? 'cal-full'
                               : h > 0 ? 'cal-half'
                               : tKey ? 'cal-other'
                               : cell.weekend ? 'cal-weekend'
                               : 'cal-missing';
                             return (
-                              <td key={ci}
-                                  className={`cal-cell ${cls} ${selectedDay === cell.key ? 'cal-selected' : ''}`}
-                                  onClick={() => setSelectedDay(selectedDay === cell.key ? null : cell.key)}
-                                  title={unexplained ? 'Not yet accounted for' : (meta?.label || '')}>
+                              <td key={ci} className={`cal-cell ${cls}`}>
                                 <span className="cal-day">{cell.day}</span>
-                                <span className="cal-mark">{meta ? meta.short : ''}</span>
-                                {dayNotes[cell.key] ? <span className="cal-note">•</span> : null}
+                                <select className="cal-select" value={tKey}
+                                        onChange={(e) => applyDayType(cell.key, e.target.value || null)}>
+                                  <option value="">—</option>
+                                  {DAY_TYPES.map((t) => (
+                                    <option key={t.key} value={t.key}>{t.short}</option>
+                                  ))}
+                                </select>
                               </td>
                             );
                           })}
@@ -269,45 +265,10 @@ export default function Timesheets() {
                     </tbody>
                   </table>
 
-                  {selectedDay && (
-                    <div className="card accent day-editor">
-                      <h3 style={{ margin: '0 0 .5rem', fontSize: '1rem' }}>
-                        {new Date(selectedDay + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
-                      </h3>
-                      <div className="type-options">
-                        {DAY_TYPES.map((t) => (
-                          <button key={t.key}
-                                  className={`btn sm ${dayTypes[selectedDay] === t.key ? '' : 'ghost'}`}
-                                  onClick={() => applyDayType(selectedDay, t.key)}>
-                            {t.label}
-                          </button>
-                        ))}
-                        <button className="btn sm ghost" onClick={() => applyDayType(selectedDay, null)}>Clear</button>
-                      </div>
-                      <label htmlFor="day-note">Note for this day (optional)</label>
-                      <input id="day-note" type="text" placeholder="e.g. client site visit"
-                             value={dayNotes[selectedDay] ?? ''}
-                             onChange={(e) => setDayNotes((n) => ({ ...n, [selectedDay]: e.target.value }))} />
-                      <div style={{ marginTop: '.75rem' }}>
-                        <button className="btn sm ghost" onClick={() => setSelectedDay(null)}>Done</button>
-                      </div>
-                    </div>
-                  )}
-
                   {missingDays.length > 0 && (
-                    <div className="card warn">
-                      <strong>{missingDays.length} weekday{missingDays.length === 1 ? '' : 's'} not yet accounted for.</strong>
-                      <p className="muted" style={{ margin: '.35rem 0 .5rem', fontSize: '.85rem' }}>
-                        Click each one and choose whether you worked or why you did not.
-                      </p>
-                      <div className="type-options">
-                        {missingDays.map((k) => (
-                          <button key={k} className="btn sm ghost" onClick={() => setSelectedDay(k)}>
-                            {new Date(k + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <p className="cal-hint">
+                      {missingDays.length} weekday{missingDays.length === 1 ? '' : 's'} still marked &ldquo;—&rdquo;. Set each one before submitting.
+                    </p>
                   )}
 
                   <table>
