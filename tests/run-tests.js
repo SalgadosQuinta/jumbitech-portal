@@ -6,7 +6,7 @@
 import { JSDOM } from 'jsdom';
 import { readFileSync, existsSync, readdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { mondayOf, sumHours, weekLabel, DAYS, daysWorked, sheetValue } from '../src/lib/dates.js';
+import { mondayOf, sumHours, weekLabel, DAYS, daysWorked, sheetValue, dayLabel, lineValue } from '../src/lib/dates.js';
 
 let passed = 0, failed = 0;
 function t(name, fn) {
@@ -125,6 +125,26 @@ t('timesheet value is shown to candidates and on approvals', () => {
   ok(ap.includes('sheetValue('), 'approvals missing value');
   const home = readFileSync('src/pages/staff/Home.jsx', 'utf8');
   ok(home.includes('approvedUnpaid'), 'dashboard financial rollup missing');
+});
+
+t('dayLabel gives the real calendar date for each weekday', () => {
+  eq(dayLabel('2026-07-20', 'mon'), 'Mon 20 Jul');
+  eq(dayLabel('2026-07-20', 'fri'), 'Fri 24 Jul');
+});
+t('lineValue prices a single day', () => {
+  eq(lineValue(8, 550, 'daily'), 550);
+  eq(lineValue(4, 550, 'daily'), 275);
+  eq(lineValue(7.5, 40, 'hourly'), 300);
+  eq(lineValue(0, 550, 'daily'), 0);
+});
+t('line items sum to the sheet total', () => {
+  const hours = { mon: 8, tue: 4, wed: 8 };
+  const sum = DAYS.reduce((n, [k]) => n + (lineValue(hours[k] || 0, 550, 'daily') || 0), 0);
+  eq(sum, sheetValue(hours, 550, 'daily'));
+});
+t('per-day notes column exists', () => {
+  const m = readFileSync('supabase/migrations/008_day_notes.sql', 'utf8');
+  ok(m.includes('day_notes jsonb'), 'day_notes column missing');
 });
 
 // ------------------------------------------------- account control invariants

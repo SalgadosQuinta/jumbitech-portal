@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
-import { weekLabel, money, daysWorked, sheetValue } from '../../lib/dates';
+import { DAYS, weekLabel, money, daysWorked, sheetValue, dayLabel, lineValue } from '../../lib/dates';
 import { tempPassword } from '../../lib/passwords';
 
 // Staff view of a single candidate: profile, placements, and every timesheet
@@ -19,6 +19,7 @@ export default function CandidateDetail() {
   const [busy, setBusy] = useState(false);
   const [actionLink, setActionLink] = useState(null);
   const [msg, setMsg] = useState(null);
+  const [openSheet, setOpenSheet] = useState(null);
 
   const load = useCallback(async () => {
     const [p, cp, pl, ts, cl] = await Promise.all([
@@ -255,8 +256,13 @@ export default function CandidateDetail() {
               const pl = rateFor(s.placement_id);
               const v = sheetValue(s.hours, pl?.day_rate, pl?.rate_type);
               return (
+                <>
                 <tr key={s.id}>
-                  <td>{weekLabel(s.week_start)}</td>
+                  <td>
+                    <button className="btn sm ghost" onClick={() => setOpenSheet(openSheet === s.id ? null : s.id)}>
+                      {openSheet === s.id ? '▾' : '▸'} {weekLabel(s.week_start)}
+                    </button>
+                  </td>
                   <td>{daysWorked(s.hours)}</td>
                   <td>{s.total_hours}</td>
                   <td>{v == null ? '—' : money(v, pl?.currency)}</td>
@@ -269,6 +275,35 @@ export default function CandidateDetail() {
                           title={s.status !== 'approved' ? 'Approve the timesheet first' : ''}>Mark paid</button>}
                   </td>
                 </tr>
+                {openSheet === s.id && (
+                  <tr key={s.id + '-detail'}>
+                    <td colSpan={7} style={{ background: '#FAF9F7' }}>
+                      <table style={{ margin: 0, border: 'none' }}>
+                        <thead>
+                          <tr><th>Date</th><th>Worked</th><th>Rate</th><th>Notes</th><th style={{ textAlign: 'right' }}>Line total</th></tr>
+                        </thead>
+                        <tbody>
+                          {DAYS.filter(([k]) => (Number(s.hours?.[k]) || 0) > 0).map(([k]) => (
+                            <tr key={k}>
+                              <td style={{ whiteSpace: 'nowrap' }}>{dayLabel(s.week_start, k)}</td>
+                              <td>{pl?.rate_type === 'hourly'
+                                ? `${s.hours[k]} hours`
+                                : (Number(s.hours[k]) >= 8 ? 'Full day' : 'Half day')}</td>
+                              <td className="muted">{pl?.day_rate != null ? money(pl.day_rate, pl.currency) : '—'}</td>
+                              <td className="muted">{s.day_notes?.[k] || '—'}</td>
+                              <td style={{ textAlign: 'right' }}>{pl?.day_rate != null
+                                ? money(lineValue(s.hours[k], pl.day_rate, pl.rate_type), pl.currency) : '—'}</td>
+                            </tr>
+                          ))}
+                          {s.notes && (
+                            <tr><td colSpan={5} className="muted"><strong>Week notes:</strong> {s.notes}</td></tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </td>
+                  </tr>
+                )}
+                </>
               );
             })}
           </tbody>

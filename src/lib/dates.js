@@ -48,3 +48,30 @@ export function sheetValue(hours, rate, rateType = 'daily') {
   const units = rateType === 'hourly' ? sumHours(hours) : daysWorked(hours);
   return Math.round(units * Number(rate) * 100) / 100;
 }
+
+// Actual calendar date for a day key within the week starting `weekStart`.
+export function dateForDay(weekStart, dayKey) {
+  const idx = DAYS.findIndex(([k]) => k === dayKey);
+  const d = new Date(weekStart + 'T00:00:00');
+  d.setDate(d.getDate() + idx);
+  return d;
+}
+
+// "Mon 20 Jul" style label for a line item.
+export function dayLabel(weekStart, dayKey) {
+  return dateForDay(weekStart, dayKey).toLocaleDateString('en-GB', {
+    weekday: 'short', day: 'numeric', month: 'short',
+  });
+}
+
+// Chargeable units for a single day, respecting rate type.
+export function dayUnits(hoursForDay, rateType = 'daily') {
+  const h = Number(hoursForDay) || 0;
+  return rateType === 'hourly' ? h : Math.min(h / 8, 1);
+}
+
+// Value of a single line item.
+export function lineValue(hoursForDay, rate, rateType = 'daily') {
+  if (rate == null) return null;
+  return Math.round(dayUnits(hoursForDay, rateType) * Number(rate) * 100) / 100;
+}

@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
-import { DAYS, mondayOf, weekLabel, sumHours, money, sheetValue } from '../../lib/dates';
+import { DAYS, mondayOf, weekLabel, sumHours, money, sheetValue, dayLabel, dayUnits, lineValue } from '../../lib/dates';
 
 export default function Timesheets() {
   const { user } = useAuth();
@@ -10,6 +10,7 @@ export default function Timesheets() {
   const [weekStart] = useState(mondayOf());
   const [hours, setHours] = useState({});
   const [notes, setNotes] = useState('');
+  const [dayNotes, setDayNotes] = useState({});
   const [existing, setExisting] = useState(null);
   const [history, setHistory] = useState([]);
   const [msg, setMsg] = useState(null);
@@ -47,6 +48,7 @@ export default function Timesheets() {
       .then(({ data }) => {
         setExisting(data || null);
         setHours(data?.hours || {});
+        setDayNotes(data?.day_notes || {});
         setNotes(data?.notes || '');
       });
   }, [placementId, weekStart]);
@@ -77,6 +79,7 @@ export default function Timesheets() {
       hours,
       total_hours: total,
       notes,
+      day_notes: dayNotes,
       status: 'submitted',
       updated_at: new Date().toISOString(),
     };
@@ -126,27 +129,60 @@ export default function Timesheets() {
           ) : (
             <div className="card">
               <table>
-                <thead><tr><th>Day</th><th>{daily ? 'Worked' : 'Hours'}</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Worked</th>
+                    <th>Rate</th>
+                    <th>Notes</th>
+                    <th style={{ textAlign: 'right' }}>Line total</th>
+                  </tr>
+                </thead>
                 <tbody>
-                  {DAYS.map(([key, label]) => (
-                    <tr key={key}>
-                      <td>{label}</td>
-                      <td>
-                        {daily ? (
-                          <select value={String(hours[key] ?? 0)} onChange={(e) => setDayType(key, e.target.value)}>
-                            <option value="0">—</option>
-                            <option value="4">Half day</option>
-                            <option value="8">Full day</option>
-                          </select>
-                        ) : (
-                          <input type="number" step="0.25" min="0" max="24" value={hours[key] ?? ''} onChange={(e) => setDay(key, e.target.value)} />
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {DAYS.map(([key]) => {
+                    const lv = placement?.day_rate != null
+                      ? lineValue(hours[key], placement.day_rate, placement.rate_type)
+                      : null;
+                    return (
+                      <tr key={key}>
+                        <td style={{ whiteSpace: 'nowrap' }}>{dayLabel(week, key)}</td>
+                        <td>
+                          {daily ? (
+                            <select value={String(hours[key] ?? 0)} onChange={(e) => setDayType(key, e.target.value)}>
+                              <option value="0">—</option>
+                              <option value="4">Half day</option>
+                              <option value="8">Full day</option>
+                            </select>
+                          ) : (
+                            <input type="number" step="0.25" min="0" max="24" value={hours[key] ?? ''}
+                                   onChange={(e) => setDay(key, e.target.value)} placeholder="0" />
+                          )}
+                        </td>
+                        <td className="muted" style={{ whiteSpace: 'nowrap' }}>
+                          {placement?.day_rate != null
+                            ? `${money(placement.day_rate, placement.currency)} / ${daily ? 'day' : 'hour'}`
+                            : '—'}
+                        </td>
+                        <td>
+                          <input type="text" value={dayNotes[key] ?? ''} placeholder="Optional"
+                                 onChange={(e) => setDayNotes((n) => ({ ...n, [key]: e.target.value }))} />
+                        </td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          {lv == null ? '—' : money(lv, placement.currency)}
+                        </td>
+                      </tr>
+                    );
+                  })}
                   <tr>
                     <td><strong>Total</strong></td>
                     <td><strong>{daily ? `${(sumHours(hours) / 8).toLocaleString('en-GB')} days` : `${sumHours(hours)} hours`}</strong></td>
+                    <td></td>
+                    <td></td>
+                    <td style={{ textAlign: 'right' }}>
+                      <strong>{placement?.day_rate != null
+                        ? money(sheetValue(hours, placement.day_rate, placement.rate_type), placement.currency)
+                        : '—'}</strong>
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -171,7 +207,7 @@ export default function Timesheets() {
                 </div>
               ) : null}
 
-              <label htmlFor="notes">Notes</label>
+              <label htmlFor="notes">General notes for the week (optional)</label>
               <textarea id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
               <div style={{ marginTop: '1rem' }}>
                 <button className="btn" onClick={submit} disabled={busy}>{busy ? 'Submitting…' : existing ? 'Update timesheet' : 'Submit timesheet'}</button>
