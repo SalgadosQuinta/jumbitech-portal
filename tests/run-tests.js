@@ -117,6 +117,16 @@ t('payment fields are guarded server-side', () => {
   ok(m.includes('audit_timesheet_payment'), 'payment audit missing');
 });
 
+t('timesheet value is shown to candidates and on approvals', () => {
+  const ts = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
+  ok(ts.includes('Value of this timesheet'), 'live value block missing for candidate');
+  ok(ts.includes('sheetValue(hours, placement.day_rate, placement.rate_type)'), 'value not rate-type aware');
+  const ap = readFileSync('src/components/ApprovalList.jsx', 'utf8');
+  ok(ap.includes('sheetValue('), 'approvals missing value');
+  const home = readFileSync('src/pages/staff/Home.jsx', 'utf8');
+  ok(home.includes('approvedUnpaid'), 'dashboard financial rollup missing');
+});
+
 // ------------------------------------------------- account control invariants
 t('login page offers no self-registration', () => {
   const login = readFileSync('src/pages/Login.jsx', 'utf8');

@@ -10,8 +10,8 @@ const NAV = {
     ['/profile', 'My profile'],
   ],
   staff: [
-    ['/', 'Overview', true],
-    ['/candidates', 'Candidates'],
+    ['/', 'Dashboard', true],
+    ['/candidates', 'People'],
     ['/placements', 'Placements'],
     ['/approvals', 'Approvals'],
     ['/clients', 'Clients'],
@@ -23,9 +23,41 @@ const NAV = {
   ],
 };
 
+// Staff get an enterprise admin console: persistent sidebar, dense content area.
+function AdminShell({ items, profile, signOut, children }) {
+  return (
+    <div className="admin-layout">
+      <aside className="admin-side">
+        <div className="side-brand">Jumbi<span>Tech</span></div>
+        <div className="side-label">Administration</div>
+        {items.map(([to, label, end]) => (
+          <NavLink key={to} to={to} end={end} className={({ isActive }) => (isActive ? 'active' : '')}>
+            {label}
+          </NavLink>
+        ))}
+        <div className="side-foot">
+          Build {APP_BUILD}<br />{navigator.onLine ? 'Connected' : 'Offline'}
+        </div>
+      </aside>
+      <div className="admin-main">
+        <header className="admin-top">
+          <strong style={{ fontSize: '.95rem' }}>Placement management</strong>
+          <span className="who">{profile?.full_name || profile?.email} · Staff</span>
+          <button className="btn ghost sm" onClick={signOut}>Log out</button>
+        </header>
+        <div className="admin-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 export default function Shell({ children }) {
   const { profile, role, signOut } = useAuth();
   const items = NAV[role] || [];
+
+  if (role === 'staff') {
+    return <AdminShell items={items} profile={profile} signOut={signOut}>{children}</AdminShell>;
+  }
 
   return (
     <div className="app-shell">
@@ -39,12 +71,12 @@ export default function Shell({ children }) {
           ))}
         </nav>
         <div className="spacer" />
-        <span className="who">{profile?.full_name || profile?.email} · {role}</span>
+        <span className="who">{profile?.full_name || profile?.email}</span>
         <button className="btn ghost sm" onClick={signOut}>Log out</button>
       </header>
       <main className="container">{children}</main>
       <footer className="container muted" style={{ fontSize: '.78rem', paddingTop: 0 }}>
-        Build {APP_BUILD} · {navigator.onLine ? 'online' : 'offline'} · {profile?.role || 'no role'}
+        Build {APP_BUILD} · {navigator.onLine ? 'online' : 'offline'}
       </footer>
     </div>
   );

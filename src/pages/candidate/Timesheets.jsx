@@ -18,7 +18,7 @@ export default function Timesheets() {
   const loadHistory = useCallback(async () => {
     const { data } = await supabase
       .from('timesheets')
-      .select('id, week_start, total_hours, status, payment_status, placement_id')
+      .select('id, week_start, total_hours, hours, status, payment_status, placement_id')
       .order('week_start', { ascending: false });
     setHistory(data || []);
   }, []);
@@ -144,9 +144,33 @@ export default function Timesheets() {
                       </td>
                     </tr>
                   ))}
-                  <tr><td><strong>Total</strong></td><td><strong>{daily ? `${(sumHours(hours) / 8).toLocaleString('en-GB')} days` : `${sumHours(hours)} hours`}</strong></td></tr>
+                  <tr>
+                    <td><strong>Total</strong></td>
+                    <td><strong>{daily ? `${(sumHours(hours) / 8).toLocaleString('en-GB')} days` : `${sumHours(hours)} hours`}</strong></td>
+                  </tr>
                 </tbody>
               </table>
+              {placement?.day_rate ? (
+                <div className="card ok" style={{ marginTop: '1rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+                    <div>
+                      <div className="muted" style={{ fontSize: '.8rem', textTransform: 'uppercase', letterSpacing: '.06em' }}>Value of this timesheet</div>
+                      <div style={{ fontSize: '1.75rem', fontWeight: 700, letterSpacing: '-.02em' }}>
+                        {money(sheetValue(hours, placement.day_rate, placement.rate_type), placement.currency)}
+                      </div>
+                    </div>
+                    <div className="muted" style={{ fontSize: '.85rem', textAlign: 'right' }}>
+                      {daily
+                        ? `${(sumHours(hours) / 8).toLocaleString('en-GB')} days × ${money(placement.day_rate, placement.currency)} per day`
+                        : `${sumHours(hours)} hours × ${money(placement.day_rate, placement.currency)} per hour`}
+                    </div>
+                  </div>
+                  <p className="muted" style={{ fontSize: '.8rem', margin: '.5rem 0 0' }}>
+                    Indicative only, subject to approval by JumbiTech.
+                  </p>
+                </div>
+              ) : null}
+
               <label htmlFor="notes">Notes</label>
               <textarea id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
               <div style={{ marginTop: '1rem' }}>
@@ -162,12 +186,15 @@ export default function Timesheets() {
         <p className="muted">No timesheets submitted yet.</p>
       ) : (
         <table>
-          <thead><tr><th>Week</th><th>Total hours</th><th>Status</th><th>Payment</th></tr></thead>
+          <thead><tr><th>Week</th><th>Total hours</th><th>Value</th><th>Status</th><th>Payment</th></tr></thead>
           <tbody>
             {history.map((t) => (
               <tr key={t.id}>
                 <td>{weekLabel(t.week_start)}</td>
                 <td>{t.total_hours}</td>
+                <td>{(() => { const pl = placements.find((p) => p.id === t.placement_id);
+                  const v = sheetValue(t.hours, pl?.day_rate, pl?.rate_type);
+                  return v == null ? '—' : money(v, pl?.currency); })()}</td>
                 <td><span className={`pill ${t.status}`}>{t.status}</span></td>
                 <td><span className={`pill ${t.payment_status === 'paid' ? 'approved' : 'draft'}`}>{t.payment_status || 'pending'}</span></td>
               </tr>

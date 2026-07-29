@@ -84,3 +84,64 @@ td input[type=number] { width: 90px; }
 .spinner { margin: 4rem auto; text-align: center; color: var(--muted); }
 .error-text { color: var(--err); font-weight: 600; }
 .mfa-code img { max-width: 200px; border: 1px solid var(--line); border-radius: 6px; }
+
+/* ============================================================
+   Enterprise admin shell: sidebar navigation, denser tables,
+   status indicators. Applied for staff users only.
+   ============================================================ */
+.admin-layout { display: flex; min-height: 100vh; background: #F4F2EE; }
+
+.admin-side {
+  width: 232px; flex: 0 0 232px; background: #17181A; color: #E8E6E1;
+  display: flex; flex-direction: column; padding: 1.25rem 0; position: sticky; top: 0; height: 100vh;
+}
+.admin-side .side-brand { font-weight: 800; font-size: 1.05rem; padding: 0 1.25rem 1.25rem; letter-spacing: -.01em; }
+.admin-side .side-brand span { color: #C69A4E; }
+.admin-side .side-label { font-size: .68rem; text-transform: uppercase; letter-spacing: .09em; color: rgba(232,230,225,.42); padding: 1rem 1.25rem .4rem; }
+.admin-side a {
+  display: flex; align-items: center; gap: .6rem; padding: .55rem 1.25rem;
+  color: rgba(232,230,225,.82); font-size: .92rem; font-weight: 500; border-left: 3px solid transparent;
+}
+.admin-side a:hover { background: rgba(255,255,255,.05); color: #fff; }
+.admin-side a.active { background: rgba(198,154,78,.13); border-left-color: #C69A4E; color: #fff; font-weight: 600; }
+.admin-side .side-foot { margin-top: auto; padding: 1rem 1.25rem 0; font-size: .72rem; color: rgba(232,230,225,.4); border-top: 1px solid rgba(255,255,255,.08); }
+
+.admin-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.admin-top {
+  display: flex; align-items: center; gap: 1rem; padding: .85rem 1.75rem;
+  background: #fff; border-bottom: 1px solid var(--line);
+}
+.admin-top .who { margin-left: auto; font-size: .88rem; color: var(--muted); }
+.admin-body { padding: 1.75rem; max-width: 1200px; width: 100%; }
+
+/* Denser, more corporate tables */
+.admin-body table { background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.admin-body th { background: #FAF9F7; font-size: .72rem; padding: .7rem .85rem; border-bottom: 1px solid var(--line); }
+.admin-body td { padding: .7rem .85rem; font-size: .93rem; }
+.admin-body tbody tr:hover { background: #FAF9F7; }
+.admin-body .card { border-radius: 8px; }
+
+/* Metric cards */
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px,1fr)); gap: 1rem; margin-bottom: 1.75rem; }
+.metric { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 1.1rem 1.25rem; }
+.metric .label { font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: .3rem; }
+.metric .value { font-size: 1.75rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+.metric .note { font-size: .8rem; color: var(--muted); margin-top: .25rem; }
+.metric.alert .value { color: var(--warn); }
+
+/* Section headers with actions */
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 2rem 0 .5rem; }
+.section-head h2 { margin: 0; font-size: 1.1rem; }
+
+/* Warning badge for security exceptions */
+.badge-warn { display: inline-block; padding: .1rem .5rem; border-radius: 4px; background: #FBEEE0; color: #8A5A16; font-size: .72rem; font-weight: 700; }
+.badge-ok { display: inline-block; padding: .1rem .5rem; border-radius: 4px; background: #E7F2E7; color: #2F6B2F; font-size: .72rem; font-weight: 700; }
+
+@media (max-width: 860px) {
+  .admin-layout { flex-direction: column; }
+  .admin-side { width: 100%; flex: none; height: auto; position: static; flex-direction: row; flex-wrap: wrap; padding: .75rem; }
+  .admin-side .side-label, .admin-side .side-foot { display: none; }
+  .admin-side a { border-left: none; border-bottom: 3px solid transparent; padding: .5rem .75rem; }
+  .admin-side a.active { border-left: none; border-bottom-color: #C69A4E; }
+  .admin-body { padding: 1rem; }
+}

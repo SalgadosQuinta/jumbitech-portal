@@ -6,8 +6,8 @@ import { useAuth } from '../context/AuthContext';
 // password before continuing. After saving, the normal flow resumes (MFA
 // enrolment for new users, dashboard for existing).
 export default function SetPassword() {
-  const { hasMfaEnrolled, mfaSatisfied, refreshMfa } = useAuth();
-  const needsMfaFirst = hasMfaEnrolled && !mfaSatisfied;
+  const { hasMfaEnrolled, mfaSatisfied, refreshMfa, profile } = useAuth();
+  const needsMfaFirst = hasMfaEnrolled && !mfaSatisfied && !profile?.mfa_exempt;
   const [code, setCode] = useState('');
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
@@ -35,11 +35,21 @@ export default function SetPassword() {
     if (pw.length < 10) { setError('Password must be at least 10 characters.'); return; }
     if (pw !== pw2) { setError('Passwords do not match.'); return; }
     setBusy(true);
-    const { error: upErr } = await supabase.auth.updateUser({
-      password: pw,
+    // Update password first, then metadata separately: a combined call fails
+    // silently on some sessions and the user was left stuck with no reason shown.
+    const { error: pwErr } = await supabase.auth.updateUser({ password: pw });
+    if (pwErr) {
+      const m = pwErr.message || 'Could not set your password.';
+      setError(/same.*password|different from the old/i.test(m)
+        ? 'Please choose a password different from your temporary one.'
+        : m);
+      setBusy(false);
+      return;
+    }
+    const { error: metaErr } = await supabase.auth.updateUser({
       data: { invited: false, must_set_password: false },
     });
-    if (upErr) { setError(upErr.message); setBusy(false); return; }
+    if (metaErr) { setError(metaErr.message); setBusy(false); return; }
     sessionStorage.removeItem('jtp_recovery');
     window.location.hash = '#/';
     window.location.reload();

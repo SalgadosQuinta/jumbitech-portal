@@ -120,6 +120,7 @@ Deno.serve(async (req) => {
       if (body.full_name !== undefined) prof.full_name = String(body.full_name);
       if (body.role !== undefined && ["candidate", "staff", "client"].includes(body.role)) prof.role = body.role;
       if (body.client_id !== undefined) prof.client_id = body.client_id || null;
+      if (body.mfa_exempt !== undefined) prof.mfa_exempt = Boolean(body.mfa_exempt);
       if (Object.keys(prof).length) {
         prof.updated_at = new Date().toISOString();
         const { error: pErr } = await admin.from("profiles").update(prof).eq("id", userId);
@@ -155,6 +156,34 @@ Deno.serve(async (req) => {
       });
       if (pErr) return json(400, { error: pErr.message });
       await auditRow("user.temp_password", userId, {});
+      return json(200, { ok: true });
+    }
+
+    // ------------------------------- MFA exemption + clearing enrolled factors
+    if (action === "set_mfa") {
+      const userId = String(body.user_id ?? "");
+      const exempt = Boolean(body.exempt);
+      const { error: eErr } = await admin.from("profiles").update({ mfa_exempt: exempt }).eq("id", userId);
+      if (eErr) return json(400, { error: eErr.message });
+      // When exempting, remove any enrolled factor so the user is not prompted.
+      if (exempt) {
+        const { data: factors } = await admin.auth.admin.mfa.listFactors({ userId });
+        for (const f of factors?.factors ?? []) {
+          await admin.auth.admin.mfa.deleteFactor({ userId, id: f.id });
+        }
+      }
+      await auditRow(exempt ? "user.mfa_off" : "user.mfa_on", userId, {});
+      return json(200, { ok: true });
+    }
+
+    // ------------------------------------ clear MFA so a user can re-enrol
+    if (action === "reset_mfa") {
+      const userId = String(body.user_id ?? "");
+      const { data: factors } = await admin.auth.admin.mfa.listFactors({ userId });
+      for (const f of factors?.factors ?? []) {
+        await admin.auth.admin.mfa.deleteFactor({ userId, id: f.id });
+      }
+      await auditRow("user.mfa_reset", userId, {});
       return json(200, { ok: true });
     }
 

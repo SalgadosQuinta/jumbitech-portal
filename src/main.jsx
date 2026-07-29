@@ -37,7 +37,7 @@ if ('serviceWorker' in navigator) {
 console.log('JumbiTech Portal build', APP_BUILD);
 
 function Protected() {
-  const { loading, session, user, role, hasMfaEnrolled, mfaSatisfied } = useAuth();
+  const { loading, session, user, profile, role, hasMfaEnrolled, mfaSatisfied } = useAuth();
 
   if (loading) return <div className="spinner">Loading…</div>;
   if (!session) return <Login />;
@@ -48,8 +48,11 @@ function Protected() {
 
   // Force MFA: if no factor enrolled, or enrolled but this session has not yet
   // satisfied the challenge, send to the MFA flow.
-  if (!hasMfaEnrolled) return <MfaSetup />;
-  if (!mfaSatisfied) return <Login />; // enrolled but not verified this session
+  const exempt = profile?.mfa_exempt === true;
+  if (!exempt) {
+    if (!hasMfaEnrolled) return <MfaSetup />;
+    if (!mfaSatisfied) return <Login />; // enrolled but not verified this session
+  }
 
   if (!role) return <div className="spinner">Setting up your account…</div>;
 

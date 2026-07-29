@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
-import { weekLabel } from '../lib/dates';
+import { weekLabel, money, sheetValue } from '../lib/dates';
 import { useAuth } from '../context/AuthContext';
 
 // Reusable timesheet approval list. Staff see all submitted sheets; clients see
@@ -14,7 +14,7 @@ export default function ApprovalList({ scope }) {
   const load = useCallback(async () => {
     const { data } = await supabase
       .from('timesheets')
-      .select('id, week_start, total_hours, notes, status, placements(role_title, profiles!placements_candidate_id_fkey(full_name, email))')
+      .select('id, week_start, total_hours, hours, notes, status, placements(role_title, rate_type, day_rate, currency, profiles!placements_candidate_id_fkey(full_name, email))')
       .eq('status', 'submitted')
       .order('week_start', { ascending: false });
     setSheets(data || []);
@@ -43,7 +43,7 @@ export default function ApprovalList({ scope }) {
         <p className="muted">Nothing awaiting approval.</p>
       ) : (
         <table>
-          <thead><tr><th>Candidate</th><th>Role</th><th>Week</th><th>Hours</th><th>Notes</th><th>Action</th></tr></thead>
+          <thead><tr><th>Candidate</th><th>Role</th><th>Week</th><th>Hours</th><th>Value</th><th>Notes</th><th>Action</th></tr></thead>
           <tbody>
             {sheets.map((s) => (
               <tr key={s.id}>
@@ -51,6 +51,9 @@ export default function ApprovalList({ scope }) {
                 <td>{s.placements?.role_title || '—'}</td>
                 <td>{weekLabel(s.week_start)}</td>
                 <td>{s.total_hours}</td>
+                <td>{(() => { const pl = s.placements;
+                  const v = sheetValue(s.hours, pl?.day_rate, pl?.rate_type);
+                  return v == null ? '—' : money(v, pl?.currency); })()}</td>
                 <td className="muted">{s.notes ? s.notes.slice(0, 50) : '—'}</td>
                 <td className="row-actions">
                   <button className="btn sm" onClick={() => decide(s.id, 'approve')}>Approve</button>

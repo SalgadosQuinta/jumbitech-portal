@@ -51,7 +51,7 @@ export default function Candidates() {
   const load = useCallback(async () => {
     const { data } = await supabase
       .from('profiles')
-      .select('id, full_name, email, role, candidate_profiles(headline, phone, location, skills)')
+      .select('id, full_name, email, role, mfa_exempt, candidate_profiles(headline, phone, location, skills)')
       .order('full_name');
     setCandidates(data || []);
   }, []);
@@ -102,8 +102,8 @@ export default function Candidates() {
 
   return (
     <div>
-      <h1>Candidates</h1>
-      <p className="sub">Everyone with an account, their role, and their details.</p>
+      <h1>People</h1>
+      <p className="sub">Everyone with a portal account. Create accounts here; nobody can self-register.</p>
       {msg && <div className={`card ${msg.type}`}>{msg.text}</div>}
 
       <div className="card accent">
@@ -169,22 +169,25 @@ export default function Candidates() {
         </div>
       </div>
 
-      <h2>All users</h2>
+      <div className="section-head"><h2>All users</h2></div>
       <table>
-        <thead><tr><th>Name</th><th>Email</th><th>Headline</th><th>Role</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Security</th><th>Actions</th></tr></thead>
         <tbody>
           {candidates.map((c) => (
             <tr key={c.id}>
               <td><Link to={`/candidates/${c.id}`}>{c.full_name || c.email}</Link></td>
               <td>{c.email}</td>
-              <td className="muted">{c.candidate_profiles?.headline || '—'}</td>
+
               <td>
                 <select value={c.role} onChange={(e) => changeRole(c.id, e.target.value)}>
-                  <option value="candidate">candidate</option>
-                  <option value="staff">staff</option>
-                  <option value="client">client</option>
+                  <option value="candidate">Candidate</option>
+                  <option value="staff">Staff</option>
+                  <option value="client">Client</option>
                 </select>
               </td>
+              <td>{c.mfa_exempt
+                ? <span className="badge-warn">MFA off</span>
+                : <span className="badge-ok">MFA required</span>}</td>
               <td className="row-actions">
                 <Link className="btn sm ghost" to={`/candidates/${c.id}`}>Manage</Link>
               </td>
