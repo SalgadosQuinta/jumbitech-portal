@@ -13,6 +13,7 @@ const NAV = {
     ['/', 'Dashboard', true],
     ['/candidates', 'People'],
     ['/placements', 'Placements'],
+    ['/timesheets', 'Timesheets'],
     ['/approvals', 'Approvals'],
     ['/clients', 'Clients'],
   ],

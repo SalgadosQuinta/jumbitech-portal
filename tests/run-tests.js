@@ -147,6 +147,22 @@ t('per-day notes column exists', () => {
   ok(m.includes('day_notes jsonb'), 'day_notes column missing');
 });
 
+t('timesheet workflow screen covers all stages with actions', () => {
+  const w = readFileSync('src/pages/staff/TimesheetWorkflow.jsx', 'utf8');
+  for (const s of ['awaiting_approval', 'approved_unpaid', 'paid', 'rejected']) {
+    ok(w.includes(s), `stage ${s} missing`);
+  }
+  ok(w.includes('Mark paid') || w.includes('Mark as paid'), 'mark paid action missing');
+  ok(w.includes("from('payment-proofs')"), 'proof upload missing');
+  ok(w.includes('createSignedUrl'), 'proofs must be served via signed URLs');
+});
+t('payment proofs are private and staff-guarded', () => {
+  const m = readFileSync('supabase/migrations/009_payment_proof.sql', 'utf8');
+  ok(m.includes("'payment-proofs', 'payment-proofs', false"), 'bucket must not be public');
+  ok(m.includes('public.is_staff()'), 'staff policy missing');
+  ok(m.includes('public.mfa_ok()'), 'candidate read must respect MFA rule');
+});
+
 // ------------------------------------------------- account control invariants
 t('login page offers no self-registration', () => {
   const login = readFileSync('src/pages/Login.jsx', 'utf8');

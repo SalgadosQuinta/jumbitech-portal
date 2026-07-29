@@ -1,0 +1,234 @@
+import { useEffect, useState, useCallback } from 'react';
+import { Link } from 'react-router-dom';
+import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../context/AuthContext';
+import { DAYS, weekLabel, money, sheetValue, dayLabel, lineValue } from '../../lib/dates';
+
+// The workflow screen: every timesheet, what stage it is at, and the action
+// that moves it forward. Stages run submitted -> approved -> paid.
+const STAGES = [
+  ['awaiting_approval', 'Awaiting approval'],
+  ['approved_unpaid', 'Approved, to pay'],
+  ['paid', 'Paid'],
+  ['rejected', 'Rejected'],
+  ['all', 'All'],
+];
+
+function stageOf(t) {
+  if (t.payment_status === 'paid') return 'paid';
+  if (t.status === 'rejected') return 'rejected';
+  if (t.status === 'approved') return 'approved_unpaid';
+  if (t.status === 'submitted') return 'awaiting_approval';
+  return 'all';
+}
+
+export default function TimesheetWorkflow() {
+  const { user } = useAuth();
+  const [sheets, setSheets] = useState([]);
+  const [stage, setStage] = useState('awaiting_approval');
+  const [open, setOpen] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [reference, setReference] = useState('');
+
+  const load = useCallback(async () => {
+    const { data } = await supabase
+      .from('timesheets')
+      .select('*, placements(role_title, rate_type, day_rate, currency, clients(name)), profiles!timesheets_candidate_id_fkey(full_name, email)')
+      .order('week_start', { ascending: false });
+    setSheets(data || []);
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const shown = sheets.filter((t) => stage === 'all' || stageOf(t) === stage);
+  const counts = {};
+  for (const t of sheets) { const s = stageOf(t); counts[s] = (counts[s] || 0) + 1; }
+
+  async function decide(t, decision) {
+    setBusy(true); setMsg(null);
+    const { error } = await supabase.from('timesheets').update({
+      status: decision,
+      decided_by: user.id,
+      decided_at: new Date().toISOString(),
+    }).eq('id', t.id);
+    if (error) setMsg({ type: 'err', text: error.message });
+    else { setMsg({ type: 'ok', text: `Timesheet ${decision}.` }); load(); }
+    setBusy(false);
+  }
+
+  async function markPaid(t, paid) {
+    setBusy(true); setMsg(null);
+    const patch = {
+      payment_status: paid ? 'paid' : 'pending',
+      paid_at: paid ? new Date().toISOString() : null,
+      paid_by: paid ? user.id : null,
+    };
+    if (paid && reference) patch.payment_reference = reference;
+    const { error } = await supabase.from('timesheets').update(patch).eq('id', t.id);
+    if (error) setMsg({ type: 'err', text: error.message });
+    else { setMsg({ type: 'ok', text: paid ? 'Marked as paid.' : 'Returned to unpaid.' }); setReference(''); load(); }
+    setBusy(false);
+  }
+
+  async function uploadProof(t, file) {
+    if (!file) return;
+    if (!/^image\/|application\/pdf/.test(file.type)) {
+      setMsg({ type: 'err', text: 'Attach an image or PDF.' }); return;
+    }
+    setBusy(true); setMsg(null);
+    const ext = file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
+    const path = `${t.candidate_id}/${t.id}-${Date.now()}.${ext}`;
+    const { error: upErr } = await supabase.storage.from('payment-proofs').upload(path, file, { contentType: file.type });
+    if (upErr) { setMsg({ type: 'err', text: upErr.message }); setBusy(false); return; }
+    const proofs = [...(t.payment_proofs || []), { path, name: file.name, at: new Date().toISOString() }];
+    const { error } = await supabase.from('timesheets').update({ payment_proofs: proofs }).eq('id', t.id);
+    if (error) setMsg({ type: 'err', text: error.message });
+    else { setMsg({ type: 'ok', text: 'Proof of payment attached.' }); load(); }
+    setBusy(false);
+  }
+
+  async function viewProof(path) {
+    const { data, error } = await supabase.storage.from('payment-proofs').createSignedUrl(path, 60);
+    if (error) { setMsg({ type: 'err', text: error.message }); return; }
+    window.open(data.signedUrl, '_blank', 'noopener');
+  }
+
+  // Paste support: staff can paste a screenshot straight onto an open row.
+  useEffect(() => {
+    function onPaste(e) {
+      if (!open) return;
+      const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith('image/'));
+      if (!item) return;
+      const t = sheets.find((s) => s.id === open);
+      if (t) uploadProof(t, item.getAsFile());
+    }
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [open, sheets]); // eslint-disable-line
+
+  return (
+    <div>
+      <h1>Timesheets</h1>
+      <p className="sub">Every timesheet and where it has reached. Approve, then mark as paid and attach proof.</p>
+      {msg && <div className={`card ${msg.type}`}>{msg.text}</div>}
+
+      <div className="row-actions" style={{ flexWrap: 'wrap', margin: '1rem 0' }}>
+        {STAGES.map(([key, label]) => (
+          <button key={key} className={`btn sm ${stage === key ? '' : 'ghost'}`} onClick={() => setStage(key)}>
+            {label}{counts[key] ? ` (${counts[key]})` : key === 'all' ? ` (${sheets.length})` : ''}
+          </button>
+        ))}
+      </div>
+
+      {shown.length === 0 ? <p className="muted">Nothing at this stage.</p> : (
+        <table>
+          <thead>
+            <tr><th>Candidate</th><th>Week</th><th>Client</th><th>Value</th><th>Stage</th><th>Proof</th><th>Action</th></tr>
+          </thead>
+          <tbody>
+            {shown.map((t) => {
+              const pl = t.placements;
+              const v = sheetValue(t.hours, pl?.day_rate, pl?.rate_type);
+              const st = stageOf(t);
+              return (
+                <>
+                  <tr key={t.id}>
+                    <td>
+                      <button className="btn sm ghost" onClick={() => setOpen(open === t.id ? null : t.id)}>
+                        {open === t.id ? '▾' : '▸'} {t.profiles?.full_name || t.profiles?.email || '—'}
+                      </button>
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{weekLabel(t.week_start)}</td>
+                    <td>{pl?.clients?.name || '—'}</td>
+                    <td>{v == null ? '—' : money(v, pl?.currency)}</td>
+                    <td>
+                      {st === 'paid' && <span className="badge-ok">Paid</span>}
+                      {st === 'approved_unpaid' && <span className="badge-warn">To pay</span>}
+                      {st === 'awaiting_approval' && <span className="pill submitted">Awaiting approval</span>}
+                      {st === 'rejected' && <span className="pill rejected">Rejected</span>}
+                    </td>
+                    <td>
+                      {(t.payment_proofs || []).length
+                        ? (t.payment_proofs || []).map((p, i) => (
+                            <button key={i} className="btn sm ghost" onClick={() => viewProof(p.path)}>View {i + 1}</button>
+                          ))
+                        : <span className="muted">—</span>}
+                    </td>
+                    <td className="row-actions">
+                      {st === 'awaiting_approval' && (
+                        <>
+                          <button className="btn sm" disabled={busy} onClick={() => decide(t, 'approved')}>Approve</button>
+                          <button className="btn sm ghost" disabled={busy} onClick={() => decide(t, 'rejected')}>Reject</button>
+                        </>
+                      )}
+                      {st === 'approved_unpaid' && (
+                        <button className="btn sm" disabled={busy} onClick={() => markPaid(t, true)}>Mark paid</button>
+                      )}
+                      {st === 'paid' && (
+                        <button className="btn sm ghost" disabled={busy} onClick={() => markPaid(t, false)}>Undo paid</button>
+                      )}
+                      {st === 'rejected' && <span className="muted">Awaiting resubmission</span>}
+                    </td>
+                  </tr>
+
+                  {open === t.id && (
+                    <tr key={t.id + '-d'}>
+                      <td colSpan={7} style={{ background: '#FAF9F7' }}>
+                        <table style={{ margin: 0, border: 'none' }}>
+                          <thead><tr><th>Date</th><th>Worked</th><th>Rate</th><th>Notes</th><th style={{ textAlign: 'right' }}>Line total</th></tr></thead>
+                          <tbody>
+                            {DAYS.filter(([k]) => (Number(t.hours?.[k]) || 0) > 0).map(([k]) => (
+                              <tr key={k}>
+                                <td style={{ whiteSpace: 'nowrap' }}>{dayLabel(t.week_start, k)}</td>
+                                <td>{pl?.rate_type === 'hourly' ? `${t.hours[k]} hours` : (Number(t.hours[k]) >= 8 ? 'Full day' : 'Half day')}</td>
+                                <td className="muted">{pl?.day_rate != null ? money(pl.day_rate, pl.currency) : '—'}</td>
+                                <td className="muted">{t.day_notes?.[k] || '—'}</td>
+                                <td style={{ textAlign: 'right' }}>{pl?.day_rate != null ? money(lineValue(t.hours[k], pl.day_rate, pl.rate_type), pl.currency) : '—'}</td>
+                              </tr>
+                            ))}
+                            {t.notes && <tr><td colSpan={5} className="muted"><strong>Week notes:</strong> {t.notes}</td></tr>}
+                          </tbody>
+                        </table>
+
+                        <div className="card" style={{ marginTop: '1rem' }}>
+                          <strong>Payment</strong>
+                          {t.payment_status === 'paid' && (
+                            <p className="muted" style={{ margin: '.35rem 0' }}>
+                              Marked paid {t.paid_at ? new Date(t.paid_at).toLocaleString('en-GB') : ''}
+                              {t.payment_reference ? ` · Reference: ${t.payment_reference}` : ''}
+                            </p>
+                          )}
+                          {t.status === 'approved' && t.payment_status !== 'paid' && (
+                            <div style={{ margin: '.5rem 0' }}>
+                              <label htmlFor={`ref-${t.id}`}>Payment reference (optional)</label>
+                              <input id={`ref-${t.id}`} type="text" value={reference}
+                                     onChange={(e) => setReference(e.target.value)} placeholder="e.g. bank transfer ref" />
+                              <div style={{ marginTop: '.6rem' }}>
+                                <button className="btn sm" disabled={busy} onClick={() => markPaid(t, true)}>Mark as paid</button>
+                              </div>
+                            </div>
+                          )}
+                          <label htmlFor={`proof-${t.id}`}>Attach proof of payment (image or PDF)</label>
+                          <input id={`proof-${t.id}`} type="file" accept="image/*,application/pdf"
+                                 onChange={(e) => uploadProof(t, e.target.files[0])} />
+                          <p className="muted" style={{ fontSize: '.8rem', margin: '.4rem 0 0' }}>
+                            With this row open you can also paste a screenshot directly (Ctrl+V).
+                          </p>
+                        </div>
+
+                        <p style={{ marginTop: '.75rem' }}>
+                          <Link to={`/candidates/${t.candidate_id}`}>Open candidate record</Link>
+                        </p>
+                      </td>
+                    </tr>
+                  )}
+                </>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}

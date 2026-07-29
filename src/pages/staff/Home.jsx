@@ -56,7 +56,7 @@ export default function StaffHome() {
       <div className="metrics">
         <Link className="metric" to="/candidates"><div className="label">Candidates</div><div className="value">{stats.candidates}</div><div className="note">Registered on the platform</div></Link>
         <Link className="metric" to="/placements"><div className="label">Active placements</div><div className="value">{stats.placements}</div><div className="note">Currently engaged</div></Link>
-        <Link className={`metric ${stats.pending ? 'alert' : ''}`} to="/approvals"><div className="label">Awaiting approval</div><div className="value">{stats.pending}</div><div className="note">Timesheets needing a decision</div></Link>
+        <Link className={`metric ${stats.pending ? "alert" : ""}`} to="/timesheets"><div className="label">Awaiting approval</div><div className="value">{stats.pending}</div><div className="note">Timesheets needing a decision</div></Link>
         <Link className="metric" to="/clients"><div className="label">Clients</div><div className="value">{stats.clients}</div><div className="note">Client organisations</div></Link>
       </div>
 

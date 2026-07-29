@@ -19,6 +19,7 @@ import Candidates from './pages/staff/Candidates';
 import CandidateDetail from './pages/staff/CandidateDetail';
 import Placements from './pages/staff/Placements';
 import Approvals from './pages/staff/Approvals';
+import TimesheetWorkflow from './pages/staff/TimesheetWorkflow';
 import Clients from './pages/staff/Clients';
 
 // Client pages
@@ -74,6 +75,7 @@ function Protected() {
             <Route path="/candidates/:id" element={<CandidateDetail />} />
             <Route path="/placements" element={<Placements />} />
             <Route path="/approvals" element={<Approvals />} />
+            <Route path="/timesheets" element={<TimesheetWorkflow />} />
             <Route path="/clients" element={<Clients />} />
           </>
         )}

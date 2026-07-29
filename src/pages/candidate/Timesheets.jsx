@@ -19,7 +19,7 @@ export default function Timesheets() {
   const loadHistory = useCallback(async () => {
     const { data } = await supabase
       .from('timesheets')
-      .select('id, week_start, total_hours, hours, status, payment_status, placement_id')
+      .select('id, week_start, total_hours, hours, status, payment_status, payment_proofs, payment_reference, placement_id')
       .order('week_start', { ascending: false });
     setHistory(data || []);
   }, []);
@@ -66,6 +66,12 @@ export default function Timesheets() {
   function setDay(key, value) {
     const v = Math.max(0, Math.min(24, Number(value) || 0));
     setHours((h) => ({ ...h, [key]: v }));
+  }
+
+  async function viewProof(path) {
+    const { data, error } = await supabase.storage.from('payment-proofs').createSignedUrl(path, 60);
+    if (error) { setMsg({ type: 'err', text: error.message }); return; }
+    window.open(data.signedUrl, '_blank', 'noopener');
   }
 
   async function submit() {
@@ -232,7 +238,13 @@ export default function Timesheets() {
                   const v = sheetValue(t.hours, pl?.day_rate, pl?.rate_type);
                   return v == null ? '—' : money(v, pl?.currency); })()}</td>
                 <td><span className={`pill ${t.status}`}>{t.status}</span></td>
-                <td><span className={`pill ${t.payment_status === 'paid' ? 'approved' : 'draft'}`}>{t.payment_status || 'pending'}</span></td>
+                <td>
+                  <span className={`pill ${t.payment_status === 'paid' ? 'approved' : 'draft'}`}>{t.payment_status || 'pending'}</span>
+                  {(t.payment_proofs || []).length > 0 && (
+                    <button className="btn sm ghost" style={{ marginLeft: '.4rem' }}
+                            onClick={() => viewProof(t.payment_proofs[0].path)}>Proof</button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
