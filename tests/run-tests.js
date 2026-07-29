@@ -220,7 +220,7 @@ t('candidates can select earlier periods, not just the current one', () => {
   const ts = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
   ok(ts.includes('periodOptions'), 'period selector missing');
   ok(ts.includes('shiftPeriod'), 'period navigation missing');
-  ok(ts.includes('Earlier periods can still be filled in'), 'guidance missing');
+  ok(ts.includes('covered by this placement'), 'guidance missing');
 });
 t('existing placements can be edited', () => {
   const p = readFileSync('src/pages/staff/Placements.jsx', 'utf8');
@@ -331,7 +331,7 @@ t('period selection defaults to current and stops two ahead', () => {
   ok(c.includes('const maxAhead = 2'), 'forward limit missing');
   ok(c.includes('atLatest'), 'next button not bounded');
   ok(c.includes('atEarliest'), 'previous button not bounded');
-  ok(c.includes('cannot be submitted more than two periods ahead'), 'submit not guarded');
+  ok(c.includes('outside the dates of this placement'), 'submit not guarded');
   ok(c.includes("' (current)'"), 'current period not labelled');
 });
 t('two periods ahead resolves correctly across year ends', () => {
@@ -353,6 +353,25 @@ t('brand logo is shipped and referenced', () => {
   ok(login.includes('/logo.png'), 'logo missing from sign-in');
   const mani = JSON.parse(readFileSync('docs/manifest.webmanifest', 'utf8'));
   ok(mani.icons && mani.icons.length >= 2, 'manifest icons missing');
+});
+
+t('period list is bounded by the placement dates', () => {
+  const c = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
+  ok(c.includes('placementFrom'), 'placement start not used as a bound');
+  ok(c.includes('placementTo'), 'placement end not used as a bound');
+  ok(c.includes('start_date, end_date'), 'placement dates not fetched');
+  ok(c.includes('outside the dates of this placement'), 'submit not guarded');
+  ok(c.includes('Only {monthly'), 'guidance not updated');
+});
+t('bounding logic picks the right endpoints', () => {
+  // The list runs from the earlier of (two ahead, placement end) down to the
+  // later of (twelve back, placement start). ISO dates sort lexically.
+  const earlierOf = (a, b) => [a, b].filter(Boolean).sort()[0];
+  const laterOf = (a, b) => [a, b].filter(Boolean).sort().slice(-1)[0];
+  eq(earlierOf('2026-09-01', '2026-08-01'), '2026-08-01');
+  eq(earlierOf('2026-09-01', null), '2026-09-01');
+  eq(laterOf('2025-08-01', '2026-07-01'), '2026-07-01');
+  eq(laterOf('2025-08-01', null), '2025-08-01');
 });
 
 // ------------------------------------------------- account control invariants

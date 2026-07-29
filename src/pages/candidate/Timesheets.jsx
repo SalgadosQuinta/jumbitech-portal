@@ -39,7 +39,7 @@ export default function Timesheets() {
   useEffect(() => {
     supabase
       .from('placements')
-      .select('id, role_title, rate_type, timesheet_frequency, day_rate, currency, clients(name)')
+      .select('id, role_title, rate_type, timesheet_frequency, day_rate, currency, start_date, end_date, clients(name)')
       .eq('active', true)
       .then(({ data }) => {
         setPlacements(data || []);
@@ -51,7 +51,19 @@ export default function Timesheets() {
   // Jump to the placement's current period when it changes.
   useEffect(() => {
     if (!placement) return;
-    setStart(periodStart(placement.timesheet_frequency || 'weekly'));
+    const freq = placement.timesheet_frequency || 'weekly';
+    let target = periodStart(freq);
+    // If the placement has not started yet, or has ended, land on the nearest
+    // period it actually covers.
+    if (placement.start_date) {
+      const from = periodStart(freq, new Date(placement.start_date + 'T00:00:00'));
+      if (target < from) target = from;
+    }
+    if (placement.end_date) {
+      const to = periodStart(freq, new Date(placement.end_date + 'T00:00:00'));
+      if (target > to) target = to;
+    }
+    setStart(target);
   }, [placementId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load whatever exists for this placement and period.
@@ -99,8 +111,8 @@ export default function Timesheets() {
   }
 
   async function submit() {
-    if (start > latest) {
-      setMsg({ type: 'err', text: 'Timesheets cannot be submitted more than two periods ahead.' });
+    if (start > periodOptions[0] || start < periodOptions[periodOptions.length - 1]) {
+      setMsg({ type: 'err', text: 'That period is outside the dates of this placement.' });
       return;
     }
     setBusy(true);
@@ -146,12 +158,25 @@ export default function Timesheets() {
   const ptype = monthly ? 'monthly' : 'weekly';
   const current = periodStart(frequency);
   const maxAhead = 2;
-  const latest = shiftPeriod(ptype, current, maxAhead);
+
+  // Never offer periods before the placement began, or after it ended. There is
+  // no point filing time for months the contract did not cover.
+  const placementFrom = placement?.start_date ? periodStart(frequency, new Date(placement.start_date + 'T00:00:00')) : null;
+  const placementTo = placement?.end_date ? periodStart(frequency, new Date(placement.end_date + 'T00:00:00')) : null;
+
+  const latest = [shiftPeriod(ptype, current, maxAhead), placementTo]
+    .filter(Boolean).sort()[0];                       // the earlier of the two
+  const earliestAllowed = [shiftPeriod(ptype, current, -11), placementFrom]
+    .filter(Boolean).sort().slice(-1)[0];             // the later of the two
+
   const periodOptions = [];
-  for (let i = maxAhead; i >= -11; i -= 1) {
-    periodOptions.push(shiftPeriod(ptype, current, i));
+  for (let p = latest; p >= earliestAllowed; p = shiftPeriod(ptype, p, -1)) {
+    periodOptions.push(p);
+    if (periodOptions.length > 60) break;             // guard against bad dates
   }
-  const atLatest = start >= latest;
+  if (periodOptions.length === 0) periodOptions.push(current);
+
+  const atLatest = start >= periodOptions[0];
   const atEarliest = start <= periodOptions[periodOptions.length - 1];
 
   const rateLabel = placement?.day_rate != null
@@ -205,7 +230,7 @@ export default function Timesheets() {
             </button>
           </div>
           <p className="muted" style={{ fontSize: '.85rem' }}>
-            Defaults to the current {monthly ? 'month' : 'week'}. Earlier periods can still be filled in, and you can go up to two ahead.
+            Only {monthly ? 'months' : 'weeks'} covered by this placement are shown. Defaults to the current one, with up to two ahead.
           </p>
 
           {existing?.status === 'rejected' && (
