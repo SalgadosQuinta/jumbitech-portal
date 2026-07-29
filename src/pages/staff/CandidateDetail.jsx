@@ -206,9 +206,9 @@ export default function CandidateDetail() {
             <button className="btn sm ghost" onClick={() => setActive(false)} disabled={busy}>Disable account</button>
             <button className="btn sm ghost" onClick={() => setActive(true)} disabled={busy}>Enable account</button>
             <button className="btn sm ghost" onClick={resetMfa} disabled={busy}>Clear authenticator</button>
-            {profile.is_test
+            {profile.role !== 'staff' && (profile.is_test
               ? <button className="btn sm ghost" onClick={() => setTest(false)} disabled={busy}>Mark as live account</button>
-              : <button className="btn sm ghost" onClick={() => setTest(true)} disabled={busy}>Mark as test account</button>}
+              : <button className="btn sm ghost" onClick={() => setTest(true)} disabled={busy}>Mark as test account</button>)}
             {profile.mfa_exempt
               ? <button className="btn sm" onClick={() => setMfa(false)} disabled={busy}>Require MFA</button>
               : <button className="btn sm ghost" onClick={() => setMfa(true)} disabled={busy}>Turn MFA off</button>}

@@ -122,7 +122,14 @@ Deno.serve(async (req) => {
       if (body.role !== undefined && ["candidate", "staff", "client"].includes(body.role)) prof.role = body.role;
       if (body.client_id !== undefined) prof.client_id = body.client_id || null;
       if (body.mfa_exempt !== undefined) prof.mfa_exempt = Boolean(body.mfa_exempt);
-      if (body.is_test !== undefined) prof.is_test = Boolean(body.is_test);
+      if (body.is_test !== undefined) {
+        // Staff accounts must stay visible: refuse rather than silently ignore.
+        const targetRole = (prof.role as string) ?? (await admin.from("profiles").select("role").eq("id", userId).single()).data?.role;
+        if (Boolean(body.is_test) && targetRole === "staff") {
+          return json(400, { error: "Staff accounts cannot be marked as test accounts" });
+        }
+        prof.is_test = Boolean(body.is_test);
+      }
       if (Object.keys(prof).length) {
         prof.updated_at = new Date().toISOString();
         const { error: pErr } = await admin.from("profiles").update(prof).eq("id", userId);

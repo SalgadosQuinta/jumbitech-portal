@@ -260,6 +260,29 @@ t('candidates are told how to complete a timesheet', () => {
   ok(c.includes('Submit timesheet</strong>'), 'submit step missing');
 });
 
+t('hidden test records are surfaced, not silently missing', () => {
+  const p = readFileSync('src/pages/staff/Candidates.jsx', 'utf8');
+  ok(p.includes('hiddenCount'), 'people page does not report hidden test accounts');
+  ok(p.includes('Show them'), 'no way to reveal hidden accounts from the page');
+  const c = readFileSync('src/pages/staff/Clients.jsx', 'utf8');
+  ok(c.includes('hiddenCount'), 'clients page does not report hidden test clients');
+});
+t('staff accounts cannot be marked as test', () => {
+  const m = readFileSync('supabase/migrations/012_client_test_flag.sql', 'utf8');
+  ok(m.includes('guard_staff_not_test'), 'database guard missing');
+  ok(m.includes('Staff accounts cannot be marked as test'), 'guard message missing');
+  const fn = readFileSync('supabase/functions/admin-users/index.ts', 'utf8');
+  ok(fn.includes('Staff accounts cannot be marked as test accounts'), 'function guard missing');
+  const ui = readFileSync('src/pages/staff/Candidates.jsx', 'utf8');
+  ok(ui.includes("disabled={c.role === 'staff'}"), 'UI does not prevent marking staff');
+});
+t('clients can be flagged as test and deleted only when unused', () => {
+  const c = readFileSync('src/pages/staff/Clients.jsx', 'utf8');
+  ok(c.includes('toggleTest'), 'client test toggle missing');
+  ok(c.includes('still has'), 'delete guard message missing');
+  ok(c.includes('disabled={busy || n.total > 0}'), 'delete not blocked when placements exist');
+});
+
 // ------------------------------------------------- account control invariants
 t('login page offers no self-registration', () => {
   const login = readFileSync('src/pages/Login.jsx', 'utf8');

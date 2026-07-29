@@ -9,7 +9,7 @@ import { useTestMode } from '../../lib/testMode';
 // role, and upload a contract PDF against a candidate.
 export default function Candidates() {
   const [candidates, setCandidates] = useState([]);
-  const [showTest] = useTestMode();
+  const [showTest, setShowTest] = useTestMode();
   const [msg, setMsg] = useState(null);
 
   // Invite state.
@@ -110,6 +110,7 @@ export default function Candidates() {
   }
 
   const visible = candidates.filter((c) => showTest || !c.is_test);
+  const hiddenCount = candidates.filter((c) => c.is_test).length;
   const candidateOptions = visible.filter((c) => c.role === 'candidate');
 
   return (
@@ -186,7 +187,20 @@ export default function Candidates() {
         </div>
       </div>
 
-      <div className="section-head"><h2>All users</h2></div>
+      <div className="section-head">
+        <h2>All users</h2>
+        <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '.4rem', fontWeight: 500, fontSize: '.88rem' }}>
+          <input type="checkbox" style={{ width: 'auto' }} checked={showTest}
+                 onChange={(e) => setShowTest(e.target.checked)} />
+          Show test accounts
+        </label>
+      </div>
+      {!showTest && hiddenCount > 0 && (
+        <div className="card warn" style={{ marginTop: 0 }}>
+          {hiddenCount} test {hiddenCount === 1 ? 'account is' : 'accounts are'} hidden.{' '}
+          <a href="#" onClick={(e) => { e.preventDefault(); setShowTest(true); }}>Show them</a>
+        </div>
+      )}
       <table>
         <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Test</th><th>Security</th><th>Actions</th></tr></thead>
         <tbody>
@@ -205,6 +219,8 @@ export default function Candidates() {
               <td>
                 <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '.35rem', fontWeight: 500, fontSize: '.85rem' }}>
                   <input type="checkbox" style={{ width: 'auto' }} checked={!!c.is_test}
+                         disabled={c.role === 'staff'}
+                         title={c.role === 'staff' ? 'Staff accounts cannot be test accounts' : ''}
                          onChange={(e) => toggleTest(c.id, e.target.checked)} />
                   Test
                 </label>
