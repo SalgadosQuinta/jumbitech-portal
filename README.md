@@ -1,5 +1,9 @@
 # JumbiTech Portal
 
+> **New session? Read [`PROJECT-HANDBOOK.md`](PROJECT-HANDBOOK.md) first.**
+> It covers the data model, security invariants, operating procedure and the
+> environment gotchas that are not obvious from the code.
+
 Placement management platform: candidates, staff and clients. React front-end
 built to `docs/` and served by GitHub Pages at https://portal.jumbitech.com.
 Backend: Supabase (ref `vxmoubfkucsygyfkxnya`) — Postgres with row-level
