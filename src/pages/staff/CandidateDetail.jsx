@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
-import { DAYS, weekLabel, money, daysWorked, sheetValue, dayLabel, lineValue } from '../../lib/dates';
+import { DAYS, weekLabel, money, daysWorked, sheetValue, dayLabel, lineValue, periodLabel, periodValue, monthlyDays, monthWeeks } from '../../lib/dates';
 import { tempPassword } from '../../lib/passwords';
 
 // Staff view of a single candidate: profile, placements, and every timesheet
@@ -157,7 +157,7 @@ export default function CandidateDetail() {
   let outstanding = 0, paid = 0, currency = 'GBP';
   for (const s of sheets) {
     const pl = rateFor(s.placement_id);
-    const v = sheetValue(s.hours, pl?.day_rate, pl?.rate_type);
+    const v = periodValue(s.period_type || 'weekly', s.hours, pl?.day_rate, pl?.rate_type);
     if (v == null) continue;
     currency = pl?.currency || 'GBP';
     if (s.status === 'approved' && s.payment_status !== 'paid') outstanding += v;
@@ -270,13 +270,13 @@ export default function CandidateDetail() {
           <tbody>
             {sheets.map((s) => {
               const pl = rateFor(s.placement_id);
-              const v = sheetValue(s.hours, pl?.day_rate, pl?.rate_type);
+              const v = periodValue(s.period_type || 'weekly', s.hours, pl?.day_rate, pl?.rate_type);
               return (
                 <>
                 <tr key={s.id}>
                   <td>
                     <button className="btn sm ghost" onClick={() => setOpenSheet(openSheet === s.id ? null : s.id)}>
-                      {openSheet === s.id ? '▾' : '▸'} {weekLabel(s.week_start)}
+                      {openSheet === s.id ? '▾' : '▸'} {periodLabel(s.period_type || 'weekly', s.week_start)}
                     </button>
                   </td>
                   <td>{daysWorked(s.hours)}</td>

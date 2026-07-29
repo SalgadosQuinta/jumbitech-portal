@@ -75,3 +75,79 @@ export function lineValue(hoursForDay, rate, rateType = 'daily') {
   if (rate == null) return null;
   return Math.round(dayUnits(hoursForDay, rateType) * Number(rate) * 100) / 100;
 }
+
+// ---------------------------------------------------------------- periods
+
+export const WEEK_ROWS = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6'];
+
+// First day of the month containing `date`, as YYYY-MM-DD.
+export function firstOfMonth(date = new Date()) {
+  const d = new Date(date);
+  d.setDate(1); d.setHours(0, 0, 0, 0);
+  return d.toISOString().slice(0, 10);
+}
+
+// Period start for a placement's frequency.
+export function periodStart(frequency, date = new Date()) {
+  return frequency === 'monthly' ? firstOfMonth(date) : mondayOf(date);
+}
+
+// Human label for a period.
+export function periodLabel(periodType, start) {
+  const d = new Date(start + 'T00:00:00');
+  if (periodType === 'monthly') {
+    return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  }
+  return weekLabel(start);
+}
+
+// The week rows inside a month: each with its date range label.
+export function monthWeeks(monthStart) {
+  const start = new Date(monthStart + 'T00:00:00');
+  const year = start.getFullYear(), month = start.getMonth();
+  const last = new Date(year, month + 1, 0).getDate();
+  const rows = [];
+  let cursor = new Date(start);
+  let i = 0;
+  while (cursor.getDate() <= last && cursor.getMonth() === month && i < 6) {
+    const from = new Date(cursor);
+    // Week runs to Sunday, or the month end, whichever comes first.
+    const daysToSunday = (7 - ((from.getDay() + 6) % 7) - 1);
+    const to = new Date(from);
+    to.setDate(from.getDate() + daysToSunday);
+    if (to.getMonth() !== month) { to.setFullYear(year, month, last); }
+    rows.push({
+      key: WEEK_ROWS[i],
+      label: `${from.getDate()} – ${to.getDate()} ${to.toLocaleDateString('en-GB', { month: 'short' })}`,
+      maxDays: Math.round((to - from) / 86400000) + 1,
+    });
+    cursor = new Date(to);
+    cursor.setDate(to.getDate() + 1);
+    i += 1;
+  }
+  return rows;
+}
+
+// Chargeable days on a monthly sheet: the week rows hold days worked directly.
+export function monthlyDays(hours) {
+  return WEEK_ROWS.reduce((n, k) => n + (Number(hours?.[k]) || 0), 0);
+}
+
+// Period-aware value: monthly counts days directly, weekly uses hours logic.
+export function periodValue(periodType, hours, rate, rateType = 'daily') {
+  if (rate == null) return null;
+  if (periodType === 'monthly') {
+    const days = monthlyDays(hours);
+    const units = rateType === 'hourly' ? days * 8 : days;
+    return Math.round(units * Number(rate) * 100) / 100;
+  }
+  return sheetValue(hours, rate, rateType);
+}
+
+// Offset a period start by n periods (negative for earlier).
+export function shiftPeriod(periodType, start, n) {
+  const d = new Date(start + 'T00:00:00');
+  if (periodType === 'monthly') d.setMonth(d.getMonth() + n);
+  else d.setDate(d.getDate() + n * 7);
+  return d.toISOString().slice(0, 10);
+}

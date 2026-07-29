@@ -60,6 +60,15 @@ export default function Candidates() {
 
   useEffect(() => { load(); }, [load]);
 
+  async function toggleTest(id, isTest) {
+    setMsg(null);
+    try {
+      await callAdmin({ action: 'update', user_id: id, is_test: isTest });
+      setMsg({ type: 'ok', text: isTest ? 'Marked as a test account.' : 'Marked as a live account.' });
+      load();
+    } catch (e) { setMsg({ type: 'err', text: e.message }); }
+  }
+
   async function changeRole(id, role) {
     const { error } = await supabase.from('profiles').update({ role }).eq('id', id);
     if (error) setMsg({ type: 'err', text: error.message });
@@ -179,7 +188,7 @@ export default function Candidates() {
 
       <div className="section-head"><h2>All users</h2></div>
       <table>
-        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Security</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Test</th><th>Security</th><th>Actions</th></tr></thead>
         <tbody>
           {visible.map((c) => (
             <tr key={c.id}>
@@ -193,7 +202,14 @@ export default function Candidates() {
                   <option value="client">Client</option>
                 </select>
               </td>
-              <td>{c.is_test && <span className="badge-warn" style={{ marginRight: '.35rem' }}>TEST</span>}{c.mfa_exempt
+              <td>
+                <label style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '.35rem', fontWeight: 500, fontSize: '.85rem' }}>
+                  <input type="checkbox" style={{ width: 'auto' }} checked={!!c.is_test}
+                         onChange={(e) => toggleTest(c.id, e.target.checked)} />
+                  Test
+                </label>
+              </td>
+              <td>{c.mfa_exempt
                 ? <span className="badge-warn">MFA off</span>
                 : <span className="badge-ok">MFA required</span>}</td>
               <td className="row-actions">

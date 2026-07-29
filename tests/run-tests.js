@@ -6,7 +6,7 @@
 import { JSDOM } from 'jsdom';
 import { readFileSync, existsSync, readdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { mondayOf, sumHours, weekLabel, DAYS, daysWorked, sheetValue, dayLabel, lineValue } from '../src/lib/dates.js';
+import { mondayOf, sumHours, weekLabel, DAYS, daysWorked, sheetValue, dayLabel, lineValue, monthWeeks, monthlyDays, periodValue, periodLabel, shiftPeriod, periodStart } from '../src/lib/dates.js';
 
 let passed = 0, failed = 0;
 function t(name, fn) {
@@ -120,7 +120,7 @@ t('payment fields are guarded server-side', () => {
 t('timesheet value is shown to candidates and on approvals', () => {
   const ts = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
   ok(ts.includes('Value of this timesheet'), 'live value block missing for candidate');
-  ok(ts.includes('sheetValue(hours, placement.day_rate, placement.rate_type)'), 'value not rate-type aware');
+  ok(ts.includes("periodValue(monthly ? 'monthly' : 'weekly', hours, placement.day_rate, placement.rate_type)"), 'value not period/rate-type aware');
   const ap = readFileSync('src/components/ApprovalList.jsx', 'utf8');
   ok(ap.includes('sheetValue('), 'approvals missing value');
   const home = readFileSync('src/pages/staff/Home.jsx', 'utf8');
@@ -179,6 +179,47 @@ t('test flag changes are audited', () => {
   const m = readFileSync('supabase/migrations/010_test_accounts.sql', 'utf8');
   ok(m.includes('audit_test_flag'), 'test flag audit trigger missing');
   ok(m.includes('is_test boolean not null default false'), 'column must default to live');
+});
+
+t('month grid covers exactly the days in the month', () => {
+  for (const [m, days] of [['2026-07-01', 31], ['2026-02-01', 28], ['2026-08-01', 31], ['2024-02-01', 29]]) {
+    const rows = monthWeeks(m);
+    eq(rows.reduce((n, r) => n + r.maxDays, 0), days, `days in ${m}`);
+    ok(rows.length >= 4 && rows.length <= 6, `row count for ${m}`);
+  }
+});
+t('monthly totals and value use days worked per week', () => {
+  eq(monthlyDays({ w1: 5, w2: 4.5, w3: 5, w4: 3 }), 17.5);
+  eq(periodValue('monthly', { w1: 5, w2: 5 }, 550, 'daily'), 5500);
+  eq(periodValue('weekly', { mon: 8, tue: 8 }, 550, 'daily'), 1100);
+});
+t('period labels and navigation are frequency aware', () => {
+  eq(periodLabel('monthly', '2026-07-01'), 'July 2026');
+  ok(periodLabel('weekly', '2026-07-20').startsWith('Week of 20 Jul'));
+  eq(shiftPeriod('monthly', '2026-07-01', -1), '2026-06-01');
+  eq(shiftPeriod('weekly', '2026-07-29', -1), '2026-07-22');
+  ok(/^\d{4}-\d{2}-01$/.test(periodStart('monthly')), 'monthly period starts on the 1st');
+});
+t('candidates can select earlier periods, not just the current one', () => {
+  const ts = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
+  ok(ts.includes('periodOptions'), 'period selector missing');
+  ok(ts.includes('shiftPeriod'), 'period navigation missing');
+  ok(ts.includes('Any period can be filled in'), 'guidance missing');
+});
+t('existing placements can be edited', () => {
+  const p = readFileSync('src/pages/staff/Placements.jsx', 'utf8');
+  ok(p.includes('saveEdit'), 'placement edit handler missing');
+  ok(p.includes('Edit placement'), 'edit panel missing');
+  for (const f of ['timesheet_frequency', 'rate_type', 'day_rate', 'currency', 'approval_mode', 'active']) {
+    ok(p.includes(`${f}: e.target`) || p.includes(`...v, ${f}:`), `cannot edit ${f}`);
+  }
+});
+t('timesheet frequency is set on the placement', () => {
+  const m = readFileSync('supabase/migrations/011_timesheet_frequency.sql', 'utf8');
+  ok(m.includes("check (timesheet_frequency in ('weekly', 'monthly'))"), 'frequency constraint missing');
+  ok(m.includes("period_type"), 'period_type missing');
+  const p = readFileSync('src/pages/staff/Placements.jsx', 'utf8');
+  ok(p.includes('timesheet_frequency'), 'placement form missing frequency');
 });
 
 // ------------------------------------------------- account control invariants

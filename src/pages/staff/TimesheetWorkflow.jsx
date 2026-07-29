@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
-import { DAYS, weekLabel, money, sheetValue, dayLabel, lineValue } from '../../lib/dates';
+import { DAYS, weekLabel, money, sheetValue, dayLabel, lineValue, periodLabel, periodValue, monthlyDays, monthWeeks } from '../../lib/dates';
 import { useTestMode } from '../../lib/testMode';
 
 // The workflow screen: every timesheet, what stage it is at, and the action
@@ -132,7 +132,7 @@ export default function TimesheetWorkflow() {
           <tbody>
             {shown.map((t) => {
               const pl = t.placements;
-              const v = sheetValue(t.hours, pl?.day_rate, pl?.rate_type);
+              const v = periodValue(t.period_type || 'weekly', t.hours, pl?.day_rate, pl?.rate_type);
               const st = stageOf(t);
               return (
                 <>
@@ -142,7 +142,7 @@ export default function TimesheetWorkflow() {
                         {open === t.id ? '▾' : '▸'} {t.profiles?.full_name || t.profiles?.email || '—'}
                       </button>
                     </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{weekLabel(t.week_start)}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{periodLabel(t.period_type || 'weekly', t.week_start)}</td>
                     <td>{pl?.clients?.name || '—'}</td>
                     <td>{v == null ? '—' : money(v, pl?.currency)}</td>
                     <td>
@@ -181,7 +181,18 @@ export default function TimesheetWorkflow() {
                         <table style={{ margin: 0, border: 'none' }}>
                           <thead><tr><th>Date</th><th>Worked</th><th>Rate</th><th>Notes</th><th style={{ textAlign: 'right' }}>Line total</th></tr></thead>
                           <tbody>
-                            {DAYS.filter(([k]) => (Number(t.hours?.[k]) || 0) > 0).map(([k]) => (
+                            {t.period_type === 'monthly'
+                              ? monthWeeks(t.week_start).filter((w) => (Number(t.hours?.[w.key]) || 0) > 0).map((w) => (
+                                  <tr key={w.key}>
+                                    <td style={{ whiteSpace: 'nowrap' }}>{w.label}</td>
+                                    <td>{t.hours[w.key]} days</td>
+                                    <td className="muted">{pl?.day_rate != null ? money(pl.day_rate, pl.currency) : '—'}</td>
+                                    <td className="muted">{t.day_notes?.[w.key] || '—'}</td>
+                                    <td style={{ textAlign: 'right' }}>{pl?.day_rate != null
+                                      ? money(Number(t.hours[w.key]) * (pl.rate_type === 'hourly' ? 8 : 1) * Number(pl.day_rate), pl.currency) : '—'}</td>
+                                  </tr>
+                                ))
+                              : DAYS.filter(([k]) => (Number(t.hours?.[k]) || 0) > 0).map(([k]) => (
                               <tr key={k}>
                                 <td style={{ whiteSpace: 'nowrap' }}>{dayLabel(t.week_start, k)}</td>
                                 <td>{pl?.rate_type === 'hourly' ? `${t.hours[k]} hours` : (Number(t.hours[k]) >= 8 ? 'Full day' : 'Half day')}</td>
@@ -190,7 +201,7 @@ export default function TimesheetWorkflow() {
                                 <td style={{ textAlign: 'right' }}>{pl?.day_rate != null ? money(lineValue(t.hours[k], pl.day_rate, pl.rate_type), pl.currency) : '—'}</td>
                               </tr>
                             ))}
-                            {t.notes && <tr><td colSpan={5} className="muted"><strong>Week notes:</strong> {t.notes}</td></tr>}
+                            {t.notes && <tr><td colSpan={5} className="muted"><strong>Period notes:</strong> {t.notes}</td></tr>}
                           </tbody>
                         </table>
 
