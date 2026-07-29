@@ -207,9 +207,19 @@ export default function Timesheets() {
             <div className="card">
               {monthly ? (
                 <>
-                  <p className="muted" style={{ marginTop: 0, fontSize: '.85rem' }}>
-                    Click a day to cycle through full day, half day and not worked.
-                  </p>
+                  <div className="card accent" style={{ marginTop: 0 }}>
+                    <h3 style={{ margin: '0 0 .5rem', fontSize: '1rem' }}>How to complete your timesheet</h3>
+                    <ol className="how-to">
+                      <li><strong>Click a date</strong> to record a <span className="chip chip-full">full day</span>.</li>
+                      <li><strong>Click the same date again</strong> to change it to a <span className="chip chip-half">half day</span>.</li>
+                      <li><strong>Click once more</strong> to clear the day if you did not work it.</li>
+                      <li>Work through the month until every day you worked is marked.</li>
+                      <li>Check the total days and value at the bottom, then <strong>Submit timesheet</strong>.</li>
+                    </ol>
+                    <p className="muted" style={{ margin: '.5rem 0 0', fontSize: '.85rem' }}>
+                      JumbiTech will review and approve it. You can come back and change it any time before it is approved.
+                    </p>
+                  </div>
                   <table className="cal">
                     <thead>
                       <tr>
@@ -249,6 +259,19 @@ export default function Timesheets() {
                   </table>
                 </>
               ) : (
+              <>
+              <div className="card accent" style={{ marginTop: 0 }}>
+                <h3 style={{ margin: '0 0 .5rem', fontSize: '1rem' }}>How to complete your timesheet</h3>
+                <ol className="how-to">
+                  <li>For each date, choose <strong>Full day</strong>, <strong>Half day</strong>, or leave it blank if you did not work.</li>
+                  <li>Add a note against any day if something needs explaining.</li>
+                  <li>Check the total and value at the bottom, then <strong>Submit timesheet</strong>.</li>
+                </ol>
+                <p className="muted" style={{ margin: '.5rem 0 0', fontSize: '.85rem' }}>
+                  JumbiTech will review and approve it. You can change it any time before it is approved.
+                </p>
+              </div>
+
               <table>
                 <thead>
                   <tr>
@@ -299,6 +322,7 @@ export default function Timesheets() {
                   </tr>
                 </tbody>
               </table>
+              </>
               )}
 
               {placement?.day_rate != null && (

@@ -253,6 +253,13 @@ t('candidates are told when a timesheet is returned', () => {
   ok(c.includes('decision_note'), 'reason not shown to candidate');
 });
 
+t('candidates are told how to complete a timesheet', () => {
+  const c = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
+  ok(c.includes('How to complete your timesheet'), 'guidance heading missing');
+  ok(c.includes('Click the same date again'), 'half-day instruction missing');
+  ok(c.includes('Submit timesheet</strong>'), 'submit step missing');
+});
+
 // ------------------------------------------------- account control invariants
 t('login page offers no self-registration', () => {
   const login = readFileSync('src/pages/Login.jsx', 'utf8');
