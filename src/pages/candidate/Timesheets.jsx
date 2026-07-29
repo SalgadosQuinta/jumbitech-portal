@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
+import DayPicker from '../../components/DayPicker';
 import {
   DAYS, mondayOf, sumHours, money, dayLabel, lineValue,
   periodStart, periodLabel, monthlyDays, periodValue, shiftPeriod,
@@ -221,7 +222,7 @@ export default function Timesheets() {
                   <div className="card accent" style={{ marginTop: 0 }}>
                     <h3 style={{ margin: '0 0 .5rem', fontSize: '1rem' }}>How to complete your timesheet</h3>
                     <ol className="how-to">
-                      <li>Use the dropdown on each date to choose <strong>Full</strong>, <strong>Half</strong>, or the reason you did not work.</li>
+                      <li>Use the selector on each date to choose <strong>Full</strong>, <strong>Half</strong>, or the reason you did not work.</li>
                       <li>Every weekday should be set. Dashed days are not yet done.</li>
                       <li>Check the total and value, then <strong>Submit timesheet</strong>.</li>
                     </ol>
@@ -250,13 +251,8 @@ export default function Timesheets() {
                             return (
                               <td key={ci} className={`cal-cell ${cls}`}>
                                 <span className="cal-day">{cell.day}</span>
-                                <select className="cal-select" value={tKey}
-                                        onChange={(e) => applyDayType(cell.key, e.target.value || null)}>
-                                  <option value="">—</option>
-                                  {DAY_TYPES.map((t) => (
-                                    <option key={t.key} value={t.key}>{t.short}</option>
-                                  ))}
-                                </select>
+                                <DayPicker value={tKey}
+                                           onChange={(k) => applyDayType(cell.key, k)} />
                               </td>
                             );
                           })}
@@ -316,10 +312,7 @@ export default function Timesheets() {
                         <td style={{ whiteSpace: 'nowrap' }}>{dayLabel(start, key)}</td>
                         <td>
                           {daily ? (
-                            <select value={dayTypes[key] || ''} onChange={(e) => applyDayType(key, e.target.value || null)}>
-                              <option value="">— not set —</option>
-                              {DAY_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
-                            </select>
+                            <DayPicker value={dayTypes[key] || ''} onChange={(k) => applyDayType(key, k)} />
                           ) : (
                             <input type="number" step="0.25" min="0" max="24" placeholder="0"
                                    value={hours[key] ?? ''} onChange={(e) => setDay(key, e.target.value)} />

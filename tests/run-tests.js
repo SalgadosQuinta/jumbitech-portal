@@ -257,7 +257,7 @@ t('candidates are told how to complete a timesheet', () => {
   const c = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
   ok(c.includes('How to complete your timesheet'), 'guidance heading missing');
   ok(c.includes('Full') && c.includes('Half'), 'day options not explained');
-  ok(c.includes('dropdown on each date'), 'day selection instruction missing');
+  ok(c.includes('selector on each date'), 'day selection instruction missing');
   ok(c.includes('Submit timesheet</strong>'), 'submit step missing');
 });
 
@@ -312,8 +312,18 @@ t('candidates are prompted about unaccounted days', () => {
   const c = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
   ok(c.includes('still marked'), 'missing-day prompt absent');
   ok(c.includes('applyDayType'), 'day type picker missing');
-  ok(c.includes('cal-select'), 'in-cell dropdown missing');
+  ok(c.includes('<DayPicker'), 'styled day picker missing');
   ok(!c.includes('selectedDay'), 'old two-step selection panel should be gone');
+});
+
+t('day picker is accessible and closes properly', () => {
+  const d = readFileSync('src/components/DayPicker.jsx', 'utf8');
+  ok(d.includes("e.key === 'Escape'"), 'no escape handling');
+  ok(d.includes('mousedown'), 'no outside-click handling');
+  ok(d.includes('aria-expanded'), 'not announced to assistive tech');
+  ok(d.includes('type="button"'), 'buttons must not submit a form');
+  const css = readFileSync('src/styles.css', 'utf8');
+  ok(css.includes('td.cal-cell { overflow: visible'), 'menu would be clipped by the table cell');
 });
 
 // ------------------------------------------------- account control invariants

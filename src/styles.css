@@ -155,24 +155,63 @@ td.cal-cell {
   padding: .3rem .3rem .35rem; vertical-align: top;
 }
 td.cal-cell .cal-day { display: block; font-size: .72rem; font-weight: 700; color: var(--muted); line-height: 1.2; margin-bottom: .18rem; }
-td.cal-cell .cal-select {
-  width: 100%; padding: .18rem .2rem; font-size: .78rem; font-weight: 600;
-  border: 1px solid rgba(30,30,30,.18); border-radius: 4px; background: #fff; color: var(--ink);
-}
-td.cal-cell .cal-select:focus { outline: 2px solid var(--bronze); outline-offset: 0; }
+
 td.cal-cell.cal-weekend { background: #F6F4F0; }
-td.cal-cell.cal-weekend .cal-select { background: #F6F4F0; }
+
 td.cal-cell.cal-full { background: #E7F2E7; border-color: #6f9a6f; }
-td.cal-cell.cal-full .cal-select { background: #E7F2E7; color: #2F6B2F; }
+
 td.cal-cell.cal-half { background: #FBF3E4; border-color: #c9a35e; }
-td.cal-cell.cal-half .cal-select { background: #FBF3E4; color: #8A5A16; }
+
 td.cal-cell.cal-other { background: #EEF1F6; border-color: #93a3bd; }
-td.cal-cell.cal-other .cal-select { background: #EEF1F6; color: #3d5273; }
+
 td.cal-cell.cal-missing { border-style: dashed; border-color: #c9a35e; }
 .cal-hint { color: #8A5A16; font-size: .85rem; font-weight: 600; margin: .25rem 0 .75rem; }
 @media (max-width: 640px) {
   table.cal { border-spacing: 2px; }
   td.cal-cell { padding: .2rem .18rem .25rem; }
-  td.cal-cell .cal-select { font-size: .7rem; padding: .15rem .1rem; }
+  .daypick-trigger { font-size: .68rem; padding: .12rem .25rem; }
   table.cal th { font-size: .6rem; }
 }
+
+
+/* ------------------------------------------------------- day picker */
+.daypick { position: relative; }
+.daypick-trigger {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: .2rem;
+  padding: .2rem .35rem; font: inherit; font-size: .76rem; font-weight: 700; font-family: var(--font);
+  background: rgba(255,255,255,.75); color: rgba(30,30,30,.45);
+  border: 1px solid rgba(30,30,30,.14); border-radius: 5px; cursor: pointer;
+  transition: border-color .12s, color .12s, background .12s;
+}
+.daypick-trigger:hover { border-color: var(--bronze); color: var(--bronze); }
+.daypick-trigger.set { color: inherit; background: rgba(255,255,255,.55); }
+.daypick-trigger svg { flex: 0 0 auto; opacity: .55; }
+.daypick-trigger:disabled { cursor: default; opacity: .5; }
+
+.daypick-menu {
+  position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; min-width: 178px;
+  background: #fff; border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(30,30,30,.16); padding: .3rem; display: flex; flex-direction: column;
+}
+.daypick-menu.flip { top: auto; bottom: calc(100% + 4px); }
+
+.daypick-option {
+  display: flex; align-items: center; gap: .5rem; width: 100%; text-align: left;
+  padding: .4rem .5rem; font: inherit; font-size: .85rem; font-family: var(--font);
+  background: transparent; border: none; border-radius: 5px; cursor: pointer; color: var(--ink);
+  white-space: nowrap;
+}
+.daypick-option:hover { background: #F6F4F0; }
+.daypick-option.active { background: #F1EBDF; font-weight: 700; }
+.daypick-option .dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; background: #c8c8c8; }
+.daypick-option.opt-worked_full .dot { background: #4a7a4a; }
+.daypick-option.opt-worked_half .dot { background: #c9a35e; }
+.daypick-option.opt-public_holiday .dot { background: #6a86b0; }
+.daypick-option.opt-annual_leave .dot { background: #8a7fb5; }
+.daypick-option.opt-sick .dot { background: #b57f7f; }
+.daypick-option.opt-not_scheduled .dot { background: #9a9a9a; }
+.daypick-option.opt-other .dot { background: #7f9ba0; }
+.daypick-option.clear { color: var(--muted); border-top: 1px solid var(--line); margin-top: .2rem; padding-top: .45rem; }
+
+/* Table cells must not clip the menu */
+table.cal, table.cal tbody, table.cal tr, td.cal-cell { overflow: visible; }
