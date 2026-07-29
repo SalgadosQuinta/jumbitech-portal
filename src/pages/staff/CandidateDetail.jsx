@@ -140,6 +140,25 @@ export default function CandidateDetail() {
     setBusy(false);
   }
 
+  async function unlockSheet(sheet) {
+    const reason = window.prompt('Reopen this timesheet for editing?\n\nOptional note (the candidate will see this):', '');
+    if (reason === null) return;
+    setBusy(true); setMsg(null);
+    const patch = {
+      status: 'rejected',
+      decision_note: reason || 'Reopened for editing',
+      decided_by: user.id,
+      decided_at: new Date().toISOString(),
+    };
+    if (sheet.payment_status === 'paid') {
+      patch.payment_status = 'pending'; patch.paid_at = null; patch.paid_by = null;
+    }
+    const { error } = await supabase.from('timesheets').update(patch).eq('id', sheet.id);
+    if (error) setMsg({ type: 'err', text: error.message });
+    else { setMsg({ type: 'ok', text: 'Timesheet reopened for editing.' }); load(); }
+    setBusy(false);
+  }
+
   async function setPayment(sheet, status) {
     setMsg(null);
     const { error } = await supabase.from('timesheets').update({
@@ -289,6 +308,9 @@ export default function CandidateDetail() {
                       ? <button className="btn sm ghost" onClick={() => setPayment(s, 'pending')}>Mark pending</button>
                       : <button className="btn sm" onClick={() => setPayment(s, 'paid')} disabled={s.status !== 'approved'}
                           title={s.status !== 'approved' ? 'Approve the timesheet first' : ''}>Mark paid</button>}
+                    {['approved', 'locked'].includes(s.status) && (
+                      <button className="btn sm ghost" onClick={() => unlockSheet(s)} disabled={busy}>Unlock</button>
+                    )}
                   </td>
                 </tr>
                 {openSheet === s.id && (

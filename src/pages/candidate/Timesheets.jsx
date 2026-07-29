@@ -28,7 +28,7 @@ export default function Timesheets() {
   const loadHistory = useCallback(async () => {
     const { data } = await supabase
       .from('timesheets')
-      .select('id, week_start, period_type, total_hours, hours, status, payment_status, payment_proofs, placement_id')
+      .select('id, week_start, period_type, total_hours, hours, status, payment_status, payment_proofs, decision_note, placement_id')
       .order('week_start', { ascending: false });
     setHistory(data || []);
   }, []);
@@ -180,6 +180,16 @@ export default function Timesheets() {
           <p className="muted" style={{ fontSize: '.85rem' }}>
             Any period can be filled in, including earlier ones you have not submitted yet.
           </p>
+
+          {existing?.status === 'rejected' && (
+            <div className="card warn">
+              <strong>This timesheet has been returned for editing.</strong>
+              {existing.decision_note ? <p style={{ margin: '.4rem 0 0' }}>{existing.decision_note}</p> : null}
+              <p className="muted" style={{ margin: '.4rem 0 0', fontSize: '.85rem' }}>
+                Make your changes below and submit it again.
+              </p>
+            </div>
+          )}
 
           {existing && (
             <p>

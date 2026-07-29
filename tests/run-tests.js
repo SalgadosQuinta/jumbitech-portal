@@ -238,6 +238,21 @@ t('timesheet frequency is set on the placement', () => {
   ok(p.includes('timesheet_frequency'), 'placement form missing frequency');
 });
 
+t('staff can reopen approved or paid timesheets for editing', () => {
+  const w = readFileSync('src/pages/staff/TimesheetWorkflow.jsx', 'utf8');
+  ok(w.includes('async function unlock('), 'unlock handler missing');
+  ok(w.includes("status: 'rejected'"), 'unlock must return the sheet to an editable state');
+  ok(w.includes("patch.payment_status = 'pending'"), 'unlocking a paid sheet must clear payment');
+  ok(w.includes('decision_note'), 'reason not recorded');
+  const d = readFileSync('src/pages/staff/CandidateDetail.jsx', 'utf8');
+  ok(d.includes('unlockSheet'), 'unlock missing from candidate detail');
+});
+t('candidates are told when a timesheet is returned', () => {
+  const c = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
+  ok(c.includes('returned for editing'), 'candidate notice missing');
+  ok(c.includes('decision_note'), 'reason not shown to candidate');
+});
+
 // ------------------------------------------------- account control invariants
 t('login page offers no self-registration', () => {
   const login = readFileSync('src/pages/Login.jsx', 'utf8');

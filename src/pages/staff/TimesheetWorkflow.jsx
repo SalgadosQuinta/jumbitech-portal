@@ -49,14 +49,49 @@ export default function TimesheetWorkflow() {
   for (const t of live) { const s = stageOf(t); counts[s] = (counts[s] || 0) + 1; }
 
   async function decide(t, decision) {
+    let note = '';
+    if (decision === 'rejected') {
+      const r = window.prompt('Reason for rejection (the candidate will see this):', '');
+      if (r === null) return;
+      note = r;
+    }
     setBusy(true); setMsg(null);
     const { error } = await supabase.from('timesheets').update({
       status: decision,
+      decision_note: note,
       decided_by: user.id,
       decided_at: new Date().toISOString(),
     }).eq('id', t.id);
     if (error) setMsg({ type: 'err', text: error.message });
     else { setMsg({ type: 'ok', text: `Timesheet ${decision}.` }); load(); }
+    setBusy(false);
+  }
+
+  async function unlock(t) {
+    const reason = window.prompt(
+      'Reopen this timesheet for the candidate to edit?\n\nOptional note (the candidate will see this):',
+      ''
+    );
+    if (reason === null) return;
+    if (t.payment_status === 'paid' && !window.confirm(
+      'This timesheet is marked as paid. Reopening it will also return it to unpaid so the figures stay consistent. Continue?'
+    )) return;
+
+    setBusy(true); setMsg(null);
+    const patch = {
+      status: 'rejected',            // candidate can edit and resubmit
+      decision_note: reason || 'Reopened for editing',
+      decided_by: user.id,
+      decided_at: new Date().toISOString(),
+    };
+    if (t.payment_status === 'paid') {
+      patch.payment_status = 'pending';
+      patch.paid_at = null;
+      patch.paid_by = null;
+    }
+    const { error } = await supabase.from('timesheets').update(patch).eq('id', t.id);
+    if (error) setMsg({ type: 'err', text: error.message });
+    else { setMsg({ type: 'ok', text: 'Timesheet reopened. The candidate can now edit and resubmit it.' }); load(); }
     setBusy(false);
   }
 
@@ -166,12 +201,23 @@ export default function TimesheetWorkflow() {
                         </>
                       )}
                       {st === 'approved_unpaid' && (
-                        <button className="btn sm" disabled={busy} onClick={() => markPaid(t, true)}>Mark paid</button>
+                        <>
+                          <button className="btn sm" disabled={busy} onClick={() => markPaid(t, true)}>Mark paid</button>
+                          <button className="btn sm ghost" disabled={busy} onClick={() => unlock(t)}>Unlock</button>
+                        </>
                       )}
                       {st === 'paid' && (
-                        <button className="btn sm ghost" disabled={busy} onClick={() => markPaid(t, false)}>Undo paid</button>
+                        <>
+                          <button className="btn sm ghost" disabled={busy} onClick={() => markPaid(t, false)}>Undo paid</button>
+                          <button className="btn sm ghost" disabled={busy} onClick={() => unlock(t)}>Unlock</button>
+                        </>
                       )}
-                      {st === 'rejected' && <span className="muted">Awaiting resubmission</span>}
+                      {st === 'rejected' && (
+                        <>
+                          <span className="muted" style={{ marginRight: '.4rem' }}>Open for editing</span>
+                          <button className="btn sm ghost" disabled={busy} onClick={() => decide(t, 'approved')}>Approve anyway</button>
+                        </>
+                      )}
                     </td>
                   </tr>
 
@@ -208,6 +254,11 @@ export default function TimesheetWorkflow() {
                         </table>
 
                         <div className="card" style={{ marginTop: '1rem' }}>
+                          {t.decision_note && (
+                            <p className="muted" style={{ margin: '0 0 .6rem' }}>
+                              <strong>Decision note:</strong> {t.decision_note}
+                            </p>
+                          )}
                           <strong>Payment</strong>
                           {t.payment_status === 'paid' && (
                             <p className="muted" style={{ margin: '.35rem 0' }}>
