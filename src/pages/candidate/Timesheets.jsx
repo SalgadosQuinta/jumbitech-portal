@@ -145,7 +145,7 @@ export default function Timesheets() {
                       : null;
                     return (
                       <tr key={key}>
-                        <td style={{ whiteSpace: 'nowrap' }}>{dayLabel(week, key)}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>{dayLabel(weekStart, key)}</td>
                         <td>
                           {daily ? (
                             <select value={String(hours[key] ?? 0)} onChange={(e) => setDayType(key, e.target.value)}>
