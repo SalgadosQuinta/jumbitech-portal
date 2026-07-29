@@ -31,7 +31,10 @@ function AdminShell({ items, profile, signOut, children }) {
   return (
     <div className="admin-layout">
       <aside className="admin-side">
-        <div className="side-brand">Jumbi<span>Tech</span></div>
+        <div className="side-brand">
+          <img src="/logo.png" alt="" className="brand-mark" />
+          <span>Jumbi<em>Tech</em></span>
+        </div>
         <div className="side-label">Administration</div>
         {items.map(([to, label, end]) => (
           <NavLink key={to} to={to} end={end} className={({ isActive }) => (isActive ? 'active' : '')}>
@@ -75,7 +78,10 @@ export default function Shell({ children }) {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="brand">Jumbi<span>Tech</span></div>
+        <div className="brand">
+          <img src="/logo.png" alt="" className="brand-mark" />
+          <span>Jumbi<em>Tech</em></span>
+        </div>
         <nav>
           {items.map(([to, label, end]) => (
             <NavLink key={to} to={to} end={end} className={({ isActive }) => (isActive ? 'active' : '')}>

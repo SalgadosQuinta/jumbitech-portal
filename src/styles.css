@@ -215,3 +215,13 @@ td.cal-cell.cal-missing { border-style: dashed; border-color: #c9a35e; }
 
 /* Table cells must not clip the menu */
 table.cal, table.cal tbody, table.cal tr, td.cal-cell { overflow: visible; }
+
+/* ----------------------------------------------------------- branding */
+.brand-mark { width: 26px; height: 26px; object-fit: contain; flex: 0 0 auto; }
+.topbar .brand, .admin-side .side-brand { display: flex; align-items: center; gap: .55rem; }
+.topbar .brand em, .admin-side .side-brand em { font-style: normal; color: var(--bronze); }
+.admin-side .side-brand em { color: #C69A4E; }
+.admin-side .side-brand .brand-mark { width: 28px; height: 28px; }
+
+.auth-brand { text-align: center; margin-bottom: 1.25rem; }
+.auth-brand img { width: 96px; height: 96px; object-fit: contain; }

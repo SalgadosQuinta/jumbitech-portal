@@ -340,6 +340,21 @@ t('two periods ahead resolves correctly across year ends', () => {
   eq(shiftPeriod('weekly', '2026-12-28', 2), '2027-01-11');
 });
 
+t('brand logo is shipped and referenced', () => {
+  for (const f of ['logo.png', 'favicon.png', 'favicon-64.png', 'apple-touch-icon.png']) {
+    ok(existsSync(`docs/${f}`), `${f} missing from build output`);
+  }
+  const html = readFileSync('docs/index.html', 'utf8');
+  ok(html.includes('apple-touch-icon'), 'touch icon not linked');
+  ok(html.includes('favicon.png'), 'favicon not linked');
+  const shell = readFileSync('src/components/Shell.jsx', 'utf8');
+  ok(shell.includes('/logo.png'), 'logo missing from shell');
+  const login = readFileSync('src/pages/Login.jsx', 'utf8');
+  ok(login.includes('/logo.png'), 'logo missing from sign-in');
+  const mani = JSON.parse(readFileSync('docs/manifest.webmanifest', 'utf8'));
+  ok(mani.icons && mani.icons.length >= 2, 'manifest icons missing');
+});
+
 // ------------------------------------------------- account control invariants
 t('login page offers no self-registration', () => {
   const login = readFileSync('src/pages/Login.jsx', 'utf8');

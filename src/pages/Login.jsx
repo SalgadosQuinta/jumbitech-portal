@@ -68,6 +68,9 @@ export default function Login() {
 
   return (
     <div className="auth-wrap">
+      <div className="auth-brand">
+        <img src="/logo.png" alt="JumbiTech" />
+      </div>
       <h1>JumbiTech <span style={{ color: 'var(--bronze)' }}>Portal</span></h1>
       <p className="sub">Sign in to access your account. Accounts are created by JumbiTech; contact your consultant if you need access.</p>
 

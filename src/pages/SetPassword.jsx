@@ -57,6 +57,7 @@ export default function SetPassword() {
 
   return (
     <div className="auth-wrap">
+      <div className="auth-brand"><img src="/logo.png" alt="JumbiTech" /></div>
       <h1>Set your password</h1>
       <p className="sub">Choose the password you will use to sign in to the JumbiTech portal.</p>
       {error && <div className="card err">{error}</div>}

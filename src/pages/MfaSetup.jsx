@@ -43,6 +43,7 @@ export default function MfaSetup() {
 
   return (
     <div className="auth-wrap">
+      <div className="auth-brand"><img src="/logo.png" alt="JumbiTech" /></div>
       <h1>Secure your account</h1>
       <p className="sub">JumbiTech requires two-factor authentication before you can access your data.</p>
 
