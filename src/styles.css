@@ -173,3 +173,13 @@ ol.how-to li { margin: 0; }
 .chip { display: inline-block; padding: .05rem .45rem; border-radius: 4px; font-size: .8rem; font-weight: 700; }
 .chip-full { background: #E7F2E7; color: #2F6B2F; border: 1px solid #6f9a6f; }
 .chip-half { background: #FBF3E4; color: #8A5A16; border: 1px solid #c9a35e; }
+
+/* Day type states on the calendar */
+td.cal-cell.cal-other { background: #EEF1F6; border-color: #93a3bd; }
+td.cal-cell.cal-other .cal-mark { color: #3d5273; }
+td.cal-cell.cal-missing { background: #fff; border-style: dashed; border-color: #c9a35e; }
+td.cal-cell.cal-selected { outline: 2px solid var(--bronze); outline-offset: 1px; }
+td.cal-cell .cal-note { position: absolute; bottom: 4px; right: 6px; color: var(--bronze); font-weight: 700; }
+td.cal-cell { position: relative; }
+.day-editor .type-options { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .5rem; }
+.card.warn .type-options { display: flex; flex-wrap: wrap; gap: .4rem; }

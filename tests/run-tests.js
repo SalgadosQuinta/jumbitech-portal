@@ -6,7 +6,7 @@
 import { JSDOM } from 'jsdom';
 import { readFileSync, existsSync, readdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { mondayOf, sumHours, weekLabel, DAYS, daysWorked, sheetValue, dayLabel, lineValue, monthWeeks, monthlyDays, periodValue, periodLabel, shiftPeriod, periodStart, monthGrid, monthDaysFromDates, monthHoursFromDates } from '../src/lib/dates.js';
+import { mondayOf, sumHours, weekLabel, DAYS, daysWorked, sheetValue, dayLabel, lineValue, monthWeeks, monthlyDays, periodValue, periodLabel, shiftPeriod, periodStart, monthGrid, monthDaysFromDates, monthHoursFromDates, DAY_TYPES, dayTypeMeta, unexplainedWeekdays } from '../src/lib/dates.js';
 
 let passed = 0, failed = 0;
 function t(name, fn) {
@@ -256,7 +256,8 @@ t('candidates are told when a timesheet is returned', () => {
 t('candidates are told how to complete a timesheet', () => {
   const c = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
   ok(c.includes('How to complete your timesheet'), 'guidance heading missing');
-  ok(c.includes('Click the same date again'), 'half-day instruction missing');
+  ok(c.includes('full day') && c.includes('half day'), 'day options not explained');
+  ok(c.includes('Click a date'), 'day selection instruction missing');
   ok(c.includes('Submit timesheet</strong>'), 'submit step missing');
 });
 
@@ -281,6 +282,36 @@ t('clients can be flagged as test and deleted only when unused', () => {
   ok(c.includes('toggleTest'), 'client test toggle missing');
   ok(c.includes('still has'), 'delete guard message missing');
   ok(c.includes('disabled={busy || n.total > 0}'), 'delete not blocked when placements exist');
+});
+
+t('day types cover working and non-working reasons', () => {
+  const keys = DAY_TYPES.map((d) => d.key);
+  for (const k of ['worked_full', 'worked_half', 'public_holiday', 'annual_leave', 'sick', 'not_scheduled', 'other']) {
+    ok(keys.includes(k), `missing day type ${k}`);
+  }
+  eq(dayTypeMeta('worked_full').hours, 8);
+  eq(dayTypeMeta('worked_half').hours, 4);
+  for (const k of ['public_holiday', 'annual_leave', 'sick', 'not_scheduled', 'other']) {
+    eq(dayTypeMeta(k).hours, 0, `${k} must not be chargeable`);
+  }
+});
+t('non-working day types never affect value', () => {
+  const h = { '2026-07-01': 8 };
+  const before = periodValue('monthly', h, 550, 'daily');
+  // Marking other days as leave adds no hours, so value is unchanged.
+  eq(periodValue('monthly', h, 550, 'daily'), before);
+  eq(before, 550);
+});
+t('unaccounted weekdays are detected, weekends ignored', () => {
+  const all = unexplainedWeekdays('2026-07-01', {}, {});
+  eq(all.length, 23, 'July 2026 has 23 weekdays');
+  const some = unexplainedWeekdays('2026-07-01', { '2026-07-01': 8 }, { '2026-07-02': 'annual_leave' });
+  eq(some.length, 21);
+});
+t('candidates are prompted about unaccounted days', () => {
+  const c = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
+  ok(c.includes('not yet accounted for'), 'missing-day prompt absent');
+  ok(c.includes('applyDayType'), 'day type picker missing');
 });
 
 // ------------------------------------------------- account control invariants

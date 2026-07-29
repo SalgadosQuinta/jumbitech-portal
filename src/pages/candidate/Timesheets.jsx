@@ -5,6 +5,7 @@ import {
   DAYS, mondayOf, sumHours, money, dayLabel, lineValue,
   periodStart, periodLabel, monthlyDays, periodValue, shiftPeriod,
   monthGrid, monthDaysFromDates, monthHoursFromDates,
+  DAY_TYPES, dayTypeMeta, unexplainedWeekdays,
 } from '../../lib/dates';
 
 export default function Timesheets() {
@@ -14,6 +15,8 @@ export default function Timesheets() {
   const [start, setStart] = useState(mondayOf());
   const [hours, setHours] = useState({});
   const [dayNotes, setDayNotes] = useState({});
+  const [dayTypes, setDayTypes] = useState({});
+  const [selectedDay, setSelectedDay] = useState(null);
   const [notes, setNotes] = useState('');
   const [existing, setExisting] = useState(null);
   const [history, setHistory] = useState([]);
@@ -64,6 +67,8 @@ export default function Timesheets() {
         setExisting(data || null);
         setHours(data?.hours || {});
         setDayNotes(data?.day_notes || {});
+        setDayTypes(data?.day_types || {});
+        setSelectedDay(null);
         setNotes(data?.notes || '');
         setMsg(null);
       });
@@ -71,6 +76,7 @@ export default function Timesheets() {
 
   const locked = existing && ['approved', 'locked'].includes(existing.status);
   const grid = monthly ? monthGrid(start) : [];
+  const missingDays = monthly ? unexplainedWeekdays(start, hours, dayTypes) : [];
   const totalDays = monthly ? monthDaysFromDates(hours) : sumHours(hours) / 8;
   const totalHours = monthly ? monthHoursFromDates(hours) : sumHours(hours);
   const value = placement?.day_rate != null
@@ -79,13 +85,19 @@ export default function Timesheets() {
 
   const setDay = (key, v) => setHours((h) => ({ ...h, [key]: Math.max(0, Math.min(24, Number(v) || 0)) }));
   const setDayType = (key, v) => setHours((h) => ({ ...h, [key]: Number(v) }));
-  const cycleDay = (key) => setHours((h) => {
-    const cur = Number(h[key]) || 0;
-    const next = cur === 0 ? 8 : cur === 8 ? 4 : 0; // none -> full -> half -> none
-    const out = { ...h };
-    if (next === 0) delete out[key]; else out[key] = next;
-    return out;
-  });
+  function applyDayType(key, typeKey) {
+    const meta = dayTypeMeta(typeKey);
+    setHours((h) => {
+      const out = { ...h };
+      if (!meta || meta.hours === 0) delete out[key]; else out[key] = meta.hours;
+      return out;
+    });
+    setDayTypes((t) => {
+      const out = { ...t };
+      if (!typeKey) delete out[key]; else out[key] = typeKey;
+      return out;
+    });
+  }
 
   async function submit() {
     setBusy(true);
@@ -97,6 +109,7 @@ export default function Timesheets() {
       period_type: monthly ? 'monthly' : 'weekly',
       hours,
       day_notes: dayNotes,
+      day_types: dayTypes,
       total_hours: monthly ? monthHoursFromDates(hours) : sumHours(hours),
       notes,
       status: 'submitted',
@@ -210,11 +223,11 @@ export default function Timesheets() {
                   <div className="card accent" style={{ marginTop: 0 }}>
                     <h3 style={{ margin: '0 0 .5rem', fontSize: '1rem' }}>How to complete your timesheet</h3>
                     <ol className="how-to">
-                      <li><strong>Click a date</strong> to record a <span className="chip chip-full">full day</span>.</li>
-                      <li><strong>Click the same date again</strong> to change it to a <span className="chip chip-half">half day</span>.</li>
-                      <li><strong>Click once more</strong> to clear the day if you did not work it.</li>
-                      <li>Work through the month until every day you worked is marked.</li>
-                      <li>Check the total days and value at the bottom, then <strong>Submit timesheet</strong>.</li>
+                      <li><strong>Click a date</strong> to open the options for that day.</li>
+                      <li>Choose <span className="chip chip-full">full day</span> or <span className="chip chip-half">half day</span> if you worked, or the reason you did not: public holiday, annual leave, sick, or not a working day.</li>
+                      <li>Add a note if anything needs explaining.</li>
+                      <li>Every weekday should be accounted for. Any left blank are listed below the calendar.</li>
+                      <li>Check the total days and value, then <strong>Submit timesheet</strong>.</li>
                     </ol>
                     <p className="muted" style={{ margin: '.5rem 0 0', fontSize: '.85rem' }}>
                       JumbiTech will review and approve it. You can come back and change it any time before it is approved.
@@ -232,12 +245,22 @@ export default function Timesheets() {
                           {week.map((cell, ci) => {
                             if (!cell) return <td key={ci} className="cal-empty" />;
                             const h = Number(hours[cell.key]) || 0;
-                            const cls = h >= 8 ? 'cal-full' : h > 0 ? 'cal-half' : (cell.weekend ? 'cal-weekend' : '');
+                            const tKey = dayTypes[cell.key];
+                            const meta = dayTypeMeta(tKey);
+                            const unexplained = !cell.weekend && h === 0 && !tKey;
+                            const cls = h >= 8 ? 'cal-full'
+                              : h > 0 ? 'cal-half'
+                              : tKey ? 'cal-other'
+                              : cell.weekend ? 'cal-weekend'
+                              : 'cal-missing';
                             return (
-                              <td key={ci} className={`cal-cell ${cls}`} onClick={() => cycleDay(cell.key)}
-                                  title={`${cell.key} — click to change`}>
+                              <td key={ci}
+                                  className={`cal-cell ${cls} ${selectedDay === cell.key ? 'cal-selected' : ''}`}
+                                  onClick={() => setSelectedDay(selectedDay === cell.key ? null : cell.key)}
+                                  title={unexplained ? 'Not yet accounted for' : (meta?.label || '')}>
                                 <span className="cal-day">{cell.day}</span>
-                                <span className="cal-mark">{h >= 8 ? 'Full' : h > 0 ? 'Half' : ''}</span>
+                                <span className="cal-mark">{meta ? meta.short : ''}</span>
+                                {dayNotes[cell.key] ? <span className="cal-note">•</span> : null}
                               </td>
                             );
                           })}
@@ -245,6 +268,47 @@ export default function Timesheets() {
                       ))}
                     </tbody>
                   </table>
+
+                  {selectedDay && (
+                    <div className="card accent day-editor">
+                      <h3 style={{ margin: '0 0 .5rem', fontSize: '1rem' }}>
+                        {new Date(selectedDay + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
+                      </h3>
+                      <div className="type-options">
+                        {DAY_TYPES.map((t) => (
+                          <button key={t.key}
+                                  className={`btn sm ${dayTypes[selectedDay] === t.key ? '' : 'ghost'}`}
+                                  onClick={() => applyDayType(selectedDay, t.key)}>
+                            {t.label}
+                          </button>
+                        ))}
+                        <button className="btn sm ghost" onClick={() => applyDayType(selectedDay, null)}>Clear</button>
+                      </div>
+                      <label htmlFor="day-note">Note for this day (optional)</label>
+                      <input id="day-note" type="text" placeholder="e.g. client site visit"
+                             value={dayNotes[selectedDay] ?? ''}
+                             onChange={(e) => setDayNotes((n) => ({ ...n, [selectedDay]: e.target.value }))} />
+                      <div style={{ marginTop: '.75rem' }}>
+                        <button className="btn sm ghost" onClick={() => setSelectedDay(null)}>Done</button>
+                      </div>
+                    </div>
+                  )}
+
+                  {missingDays.length > 0 && (
+                    <div className="card warn">
+                      <strong>{missingDays.length} weekday{missingDays.length === 1 ? '' : 's'} not yet accounted for.</strong>
+                      <p className="muted" style={{ margin: '.35rem 0 .5rem', fontSize: '.85rem' }}>
+                        Click each one and choose whether you worked or why you did not.
+                      </p>
+                      <div className="type-options">
+                        {missingDays.map((k) => (
+                          <button key={k} className="btn sm ghost" onClick={() => setSelectedDay(k)}>
+                            {new Date(k + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <table>
                     <thead><tr><th>Summary</th><th>Days</th><th>Rate</th><th style={{ textAlign: 'right' }}>Total</th></tr></thead>
@@ -263,7 +327,7 @@ export default function Timesheets() {
               <div className="card accent" style={{ marginTop: 0 }}>
                 <h3 style={{ margin: '0 0 .5rem', fontSize: '1rem' }}>How to complete your timesheet</h3>
                 <ol className="how-to">
-                  <li>For each date, choose <strong>Full day</strong>, <strong>Half day</strong>, or leave it blank if you did not work.</li>
+                  <li>For each date, choose what applies: full or half day worked, or the reason you did not work such as public holiday, annual leave or sick.</li>
                   <li>Add a note against any day if something needs explaining.</li>
                   <li>Check the total and value at the bottom, then <strong>Submit timesheet</strong>.</li>
                 </ol>
@@ -291,10 +355,9 @@ export default function Timesheets() {
                         <td style={{ whiteSpace: 'nowrap' }}>{dayLabel(start, key)}</td>
                         <td>
                           {daily ? (
-                            <select value={String(hours[key] ?? 0)} onChange={(e) => setDayType(key, e.target.value)}>
-                              <option value="0">—</option>
-                              <option value="4">Half day</option>
-                              <option value="8">Full day</option>
+                            <select value={dayTypes[key] || ''} onChange={(e) => applyDayType(key, e.target.value || null)}>
+                              <option value="">— not set —</option>
+                              {DAY_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                             </select>
                           ) : (
                             <input type="number" step="0.25" min="0" max="24" placeholder="0"

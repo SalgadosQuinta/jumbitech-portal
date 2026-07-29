@@ -203,3 +203,34 @@ export function monthHoursFromDates(hours) {
   }
   return Math.round(total * 100) / 100;
 }
+
+// ------------------------------------------------------------- day types
+
+export const DAY_TYPES = [
+  { key: 'worked_full',    label: 'Full day worked',  short: 'Full',     hours: 8, chargeable: true },
+  { key: 'worked_half',    label: 'Half day worked',  short: 'Half',     hours: 4, chargeable: true },
+  { key: 'public_holiday', label: 'Public holiday',   short: 'Holiday',  hours: 0, chargeable: false },
+  { key: 'annual_leave',   label: 'Annual leave',     short: 'Leave',    hours: 0, chargeable: false },
+  { key: 'sick',           label: 'Sick leave',       short: 'Sick',     hours: 0, chargeable: false },
+  { key: 'not_scheduled',  label: 'Not a working day', short: 'Off',     hours: 0, chargeable: false },
+  { key: 'other',          label: 'Other (add a note)', short: 'Other',  hours: 0, chargeable: false },
+];
+
+export function dayTypeMeta(key) {
+  return DAY_TYPES.find((t) => t.key === key) || null;
+}
+
+// Weekdays in a month that carry neither hours nor an explanation.
+export function unexplainedWeekdays(monthStart, hours, types) {
+  const out = [];
+  for (const week of monthGrid(monthStart)) {
+    for (const cell of week) {
+      if (!cell || cell.weekend) continue;
+      const h = Number(hours?.[cell.key]) || 0;
+      if (h > 0) continue;
+      if (types?.[cell.key]) continue;
+      out.push(cell.key);
+    }
+  }
+  return out;
+}
