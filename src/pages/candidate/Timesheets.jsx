@@ -99,6 +99,10 @@ export default function Timesheets() {
   }
 
   async function submit() {
+    if (start > latest) {
+      setMsg({ type: 'err', text: 'Timesheets cannot be submitted more than two periods ahead.' });
+      return;
+    }
     setBusy(true);
     setMsg(null);
     const payload = {
@@ -136,12 +140,19 @@ export default function Timesheets() {
     window.open(data.signedUrl, '_blank', 'noopener');
   }
 
-  // Twelve periods back, so earlier unsubmitted periods stay reachable.
+  // Periods run from two ahead (for planned time) back through twelve, so
+  // earlier unsubmitted periods stay reachable. Nothing beyond two ahead:
+  // there is no reason to file time that far in advance.
+  const ptype = monthly ? 'monthly' : 'weekly';
   const current = periodStart(frequency);
+  const maxAhead = 2;
+  const latest = shiftPeriod(ptype, current, maxAhead);
   const periodOptions = [];
-  for (let i = 0; i < 12; i += 1) {
-    periodOptions.push(shiftPeriod(monthly ? 'monthly' : 'weekly', current, -i));
+  for (let i = maxAhead; i >= -11; i -= 1) {
+    periodOptions.push(shiftPeriod(ptype, current, i));
   }
+  const atLatest = start >= latest;
+  const atEarliest = start <= periodOptions[periodOptions.length - 1];
 
   const rateLabel = placement?.day_rate != null
     ? `${money(placement.day_rate, placement.currency)} / ${daily ? 'day' : 'hour'}` : '—';
@@ -176,21 +187,25 @@ export default function Timesheets() {
 
           <label>{monthly ? 'Month' : 'Week'}</label>
           <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-            <button className="btn sm ghost" onClick={() => setStart(shiftPeriod(monthly ? 'monthly' : 'weekly', start, -1))}>
+            <button className="btn sm ghost" disabled={atEarliest}
+                    onClick={() => setStart(shiftPeriod(ptype, start, -1))}>
               ← Previous
             </button>
-            <select value={start} onChange={(e) => setStart(e.target.value)} style={{ maxWidth: 260 }}>
-              {periodOptions.map((s) => (
-                <option key={s} value={s}>{periodLabel(monthly ? 'monthly' : 'weekly', s)}</option>
+            <select value={start} onChange={(e) => setStart(e.target.value)} style={{ maxWidth: 280 }}>
+              {periodOptions.map((p) => (
+                <option key={p} value={p}>
+                  {periodLabel(ptype, p)}
+                  {p === current ? ' (current)' : p > current ? ' (upcoming)' : ''}
+                </option>
               ))}
             </select>
-            <button className="btn sm ghost" disabled={start >= current}
-                    onClick={() => setStart(shiftPeriod(monthly ? 'monthly' : 'weekly', start, 1))}>
+            <button className="btn sm ghost" disabled={atLatest}
+                    onClick={() => setStart(shiftPeriod(ptype, start, 1))}>
               Next →
             </button>
           </div>
           <p className="muted" style={{ fontSize: '.85rem' }}>
-            Any period can be filled in, including earlier ones you have not submitted yet.
+            Defaults to the current {monthly ? 'month' : 'week'}. Earlier periods can still be filled in, and you can go up to two ahead.
           </p>
 
           {existing?.status === 'rejected' && (

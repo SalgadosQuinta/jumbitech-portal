@@ -220,7 +220,7 @@ t('candidates can select earlier periods, not just the current one', () => {
   const ts = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
   ok(ts.includes('periodOptions'), 'period selector missing');
   ok(ts.includes('shiftPeriod'), 'period navigation missing');
-  ok(ts.includes('Any period can be filled in'), 'guidance missing');
+  ok(ts.includes('Earlier periods can still be filled in'), 'guidance missing');
 });
 t('existing placements can be edited', () => {
   const p = readFileSync('src/pages/staff/Placements.jsx', 'utf8');
@@ -324,6 +324,20 @@ t('day picker is accessible and closes properly', () => {
   ok(d.includes('type="button"'), 'buttons must not submit a form');
   const css = readFileSync('src/styles.css', 'utf8');
   ok(css.includes('td.cal-cell { overflow: visible'), 'menu would be clipped by the table cell');
+});
+
+t('period selection defaults to current and stops two ahead', () => {
+  const c = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
+  ok(c.includes('const maxAhead = 2'), 'forward limit missing');
+  ok(c.includes('atLatest'), 'next button not bounded');
+  ok(c.includes('atEarliest'), 'previous button not bounded');
+  ok(c.includes('cannot be submitted more than two periods ahead'), 'submit not guarded');
+  ok(c.includes("' (current)'"), 'current period not labelled');
+});
+t('two periods ahead resolves correctly across year ends', () => {
+  eq(shiftPeriod('monthly', '2026-11-01', 2), '2027-01-01');
+  eq(shiftPeriod('monthly', '2026-12-01', 2), '2027-02-01');
+  eq(shiftPeriod('weekly', '2026-12-28', 2), '2027-01-11');
 });
 
 // ------------------------------------------------- account control invariants
