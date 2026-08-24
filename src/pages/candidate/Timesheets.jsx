@@ -5,7 +5,7 @@ import DayPicker from '../../components/DayPicker';
 import {
   DAYS, mondayOf, sumHours, money, dayLabel, lineValue,
   periodStart, periodLabel, monthlyDays, periodValue, shiftPeriod,
-  monthGrid, monthDaysFromDates, monthHoursFromDates,
+  monthGrid, monthDaysFromDates, monthHoursFromDates, isDayLocked, splitValue, approvalCounts,
   DAY_TYPES, dayTypeMeta, unexplainedWeekdays,
 } from '../../lib/dates';
 
@@ -17,6 +17,7 @@ export default function Timesheets() {
   const [hours, setHours] = useState({});
   const [dayNotes, setDayNotes] = useState({});
   const [dayTypes, setDayTypes] = useState({});
+  const [dayApprovals, setDayApprovals] = useState({});
   const [notes, setNotes] = useState('');
   const [existing, setExisting] = useState(null);
   const [history, setHistory] = useState([]);
@@ -80,12 +81,17 @@ export default function Timesheets() {
         setHours(data?.hours || {});
         setDayNotes(data?.day_notes || {});
         setDayTypes(data?.day_types || {});
+        setDayApprovals(data?.day_approvals || {});
         setNotes(data?.notes || '');
         setMsg(null);
       });
   }, [placementId, start]);
 
-  const locked = existing && ['approved', 'locked'].includes(existing.status);
+  const counts = existing ? approvalCounts(monthly ? 'monthly' : 'weekly', existing.hours, existing.day_approvals) : null;
+  const partlyApproved = counts && counts.approved > 0 && counts.approved < counts.total;
+  // Fully approved sheets lock. Partly approved ones stay open so the rest of
+  // the period can still be filled in and resubmitted.
+  const locked = existing && ['approved', 'locked'].includes(existing.status) && !partlyApproved;
   const grid = monthly ? monthGrid(start) : [];
   const missingDays = monthly ? unexplainedWeekdays(start, hours, dayTypes) : [];
   const totalDays = monthly ? monthDaysFromDates(hours) : sumHours(hours) / 8;
@@ -97,6 +103,7 @@ export default function Timesheets() {
   const setDay = (key, v) => setHours((h) => ({ ...h, [key]: Math.max(0, Math.min(24, Number(v) || 0)) }));
   const setDayType = (key, v) => setHours((h) => ({ ...h, [key]: Number(v) }));
   function applyDayType(key, typeKey) {
+    if (isDayLocked(dayApprovals, key)) return;   // approved days are settled
     const meta = dayTypeMeta(typeKey);
     setHours((h) => {
       const out = { ...h };
@@ -283,15 +290,21 @@ export default function Timesheets() {
                             if (!cell) return <td key={ci} className="cal-empty" />;
                             const h = Number(hours[cell.key]) || 0;
                             const tKey = dayTypes[cell.key] || '';
+                            const settled = isDayLocked(dayApprovals, cell.key);
+                            const queried = dayApprovals[cell.key] === 'rejected';
                             const cls = h >= 8 ? 'cal-full'
                               : h > 0 ? 'cal-half'
                               : tKey ? 'cal-other'
                               : cell.weekend ? 'cal-weekend'
                               : 'cal-missing';
                             return (
-                              <td key={ci} className={`cal-cell ${cls}`}>
-                                <span className="cal-day">{cell.day}</span>
-                                <DayPicker value={tKey}
+                              <td key={ci} className={`cal-cell ${cls} ${settled ? 'cal-settled' : ''} ${queried ? 'cal-queried' : ''}`}>
+                                <span className="cal-day">
+                                  {cell.day}
+                                  {settled && <span className="cal-lock" title="Approved by JumbiTech">✓</span>}
+                                  {queried && <span className="cal-query" title="Queried by JumbiTech">!</span>}
+                                </span>
+                                <DayPicker value={tKey} disabled={settled}
                                            onChange={(k) => applyDayType(cell.key, k)} />
                               </td>
                             );
@@ -352,7 +365,8 @@ export default function Timesheets() {
                         <td style={{ whiteSpace: 'nowrap' }}>{dayLabel(start, key)}</td>
                         <td>
                           {daily ? (
-                            <DayPicker value={dayTypes[key] || ''} onChange={(k) => applyDayType(key, k)} />
+                            <DayPicker value={dayTypes[key] || ''} disabled={isDayLocked(dayApprovals, key)}
+                                       onChange={(k) => applyDayType(key, k)} />
                           ) : (
                             <input type="number" step="0.25" min="0" max="24" placeholder="0"
                                    value={hours[key] ?? ''} onChange={(e) => setDay(key, e.target.value)} />
@@ -380,6 +394,21 @@ export default function Timesheets() {
                 </tbody>
               </table>
               </>
+              )}
+
+              {counts && counts.approved > 0 && (
+                <div className="card ok" style={{ marginTop: '1rem' }}>
+                  <strong>{counts.approved} of {counts.total} day{counts.total === 1 ? '' : 's'} approved so far.</strong>
+                  {placement?.day_rate != null && (() => {
+                    const sv = splitValue(monthly ? 'monthly' : 'weekly', hours, dayApprovals, placement.day_rate, placement.rate_type);
+                    return <p className="muted" style={{ margin: '.35rem 0 0', fontSize: '.88rem' }}>
+                      Approved {money(sv.approved, placement.currency)} · awaiting approval {money(sv.pending, placement.currency)}
+                    </p>;
+                  })()}
+                  <p className="muted" style={{ margin: '.35rem 0 0', fontSize: '.85rem' }}>
+                    Approved days are locked. Carry on filling in the rest of the {monthly ? 'month' : 'week'} and submit again.
+                  </p>
+                </div>
               )}
 
               {placement?.day_rate != null && (

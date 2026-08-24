@@ -234,3 +234,55 @@ export function unexplainedWeekdays(monthStart, hours, types) {
   }
   return out;
 }
+
+// ---------------------------------------------------------- day approvals
+
+// Keys of the chargeable days on a sheet, in order.
+export function chargeableKeys(periodType, hours) {
+  const keys = Object.keys(hours || {}).filter((k) => (Number(hours[k]) || 0) > 0);
+  if (periodType === 'monthly') return keys.filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+  return DAYS.map(([k]) => k).filter((k) => keys.includes(k));
+}
+
+// Value of only the days marked approved. Used for partial settlement.
+export function approvedValue(periodType, hours, approvals, rate, rateType = 'daily') {
+  if (rate == null) return null;
+  let units = 0;
+  for (const k of chargeableKeys(periodType, hours)) {
+    if (approvals?.[k] !== 'approved') continue;
+    const h = Number(hours[k]) || 0;
+    units += rateType === 'hourly' ? h : Math.min(h / 8, 1);
+  }
+  return Math.round(units * Number(rate) * 100) / 100;
+}
+
+// Counts for the interface: how many chargeable days are approved or rejected.
+export function approvalCounts(periodType, hours, approvals) {
+  const keys = chargeableKeys(periodType, hours);
+  let approved = 0, rejected = 0;
+  for (const k of keys) {
+    if (approvals?.[k] === 'approved') approved += 1;
+    else if (approvals?.[k] === 'rejected') rejected += 1;
+  }
+  return { total: keys.length, approved, rejected, undecided: keys.length - approved - rejected };
+}
+
+
+// A day is locked once approved: the candidate may not change it, but the rest
+// of the period stays open so a month can be approved progressively.
+export function isDayLocked(approvals, key) {
+  return approvals?.[key] === 'approved';
+}
+
+// Value already settled versus still open, for progressive approval.
+export function splitValue(periodType, hours, approvals, rate, rateType = 'daily') {
+  if (rate == null) return { approved: null, pending: null };
+  let ap = 0, pend = 0;
+  for (const k of chargeableKeys(periodType, hours)) {
+    const h = Number(hours[k]) || 0;
+    const units = rateType === 'hourly' ? h : Math.min(h / 8, 1);
+    if (approvals?.[k] === 'approved') ap += units; else pend += units;
+  }
+  const r = (n) => Math.round(n * Number(rate) * 100) / 100;
+  return { approved: r(ap), pending: r(pend) };
+}

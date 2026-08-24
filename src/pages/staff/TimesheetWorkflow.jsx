@@ -2,7 +2,8 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
-import { DAYS, weekLabel, money, sheetValue, dayLabel, lineValue, periodLabel, periodValue, monthlyDays, monthWeeks, monthDaysFromDates, dayTypeMeta } from '../../lib/dates';
+import { DAYS, weekLabel, money, sheetValue, dayLabel, lineValue, periodLabel, periodValue, monthlyDays, monthWeeks, monthDaysFromDates, dayTypeMeta,
+  chargeableKeys, approvedValue, approvalCounts } from '../../lib/dates';
 import { useTestMode } from '../../lib/testMode';
 
 // The workflow screen: every timesheet, what stage it is at, and the action
@@ -21,6 +22,13 @@ function stageOf(t) {
   if (t.status === 'approved') return 'approved_unpaid';
   if (t.status === 'submitted') return 'awaiting_approval';
   return 'all';
+}
+
+// Days approved so far, without needing the whole sheet approved.
+function partial(t) {
+  const a = t.day_approvals || {};
+  const n = Object.values(a).filter((v) => v === 'approved').length;
+  return n;
 }
 
 export default function TimesheetWorkflow() {
@@ -64,6 +72,28 @@ export default function TimesheetWorkflow() {
     }).eq('id', t.id);
     if (error) setMsg({ type: 'err', text: error.message });
     else { setMsg({ type: 'ok', text: `Timesheet ${decision}.` }); load(); }
+    setBusy(false);
+  }
+
+  // Approve or reject a single day. Sheet status is untouched: the sheet is
+  // still approved as a whole before it can be paid.
+  async function setDayApproval(t, key, mark) {
+    setBusy(true); setMsg(null);
+    const next = { ...(t.day_approvals || {}) };
+    if (!mark || next[key] === mark) delete next[key]; else next[key] = mark;
+    const { error } = await supabase.from('timesheets').update({ day_approvals: next }).eq('id', t.id);
+    if (error) setMsg({ type: 'err', text: error.message });
+    else load();
+    setBusy(false);
+  }
+
+  async function markAllDays(t, mark) {
+    setBusy(true); setMsg(null);
+    const next = {};
+    if (mark) for (const k of chargeableKeys(t.period_type || 'weekly', t.hours)) next[k] = mark;
+    const { error } = await supabase.from('timesheets').update({ day_approvals: next }).eq('id', t.id);
+    if (error) setMsg({ type: 'err', text: error.message });
+    else load();
     setBusy(false);
   }
 
@@ -183,7 +213,11 @@ export default function TimesheetWorkflow() {
                     <td>
                       {st === 'paid' && <span className="badge-ok">Paid</span>}
                       {st === 'approved_unpaid' && <span className="badge-warn">To pay</span>}
-                      {st === 'awaiting_approval' && <span className="pill submitted">Awaiting approval</span>}
+                      {st === 'awaiting_approval' && (
+                        partial(t) > 0
+                          ? <span className="badge-warn">{partial(t)} day{partial(t) === 1 ? '' : 's'} approved</span>
+                          : <span className="pill submitted">Awaiting approval</span>
+                      )}
                       {st === 'rejected' && <span className="pill rejected">Rejected</span>}
                     </td>
                     <td>
@@ -224,8 +258,29 @@ export default function TimesheetWorkflow() {
                   {open === t.id && (
                     <tr key={t.id + '-d'}>
                       <td colSpan={7} style={{ background: '#FAF9F7' }}>
+                        {(() => {
+                          const counts = approvalCounts(t.period_type || 'weekly', t.hours, t.day_approvals);
+                          const partial = counts.approved > 0 && counts.approved < counts.total;
+                          const av = pl?.day_rate != null
+                            ? approvedValue(t.period_type || 'weekly', t.hours, t.day_approvals, pl.day_rate, pl.rate_type)
+                            : null;
+                          return (
+                            <div className="approve-bar">
+                              <span>
+                                <strong>{counts.approved}</strong> of {counts.total} day{counts.total === 1 ? '' : 's'} approved
+                                {counts.rejected > 0 && <> · <strong>{counts.rejected}</strong> queried</>}
+                                {partial && av != null && <> · approved value <strong>{money(av, pl.currency)}</strong></>}
+                              </span>
+                              <span className="row-actions">
+                                <button className="btn sm ghost" disabled={busy} onClick={() => markAllDays(t, 'approved')}>Approve all days</button>
+                                <button className="btn sm ghost" disabled={busy} onClick={() => markAllDays(t, null)}>Clear</button>
+                              </span>
+                            </div>
+                          );
+                        })()}
+
                         <table style={{ margin: 0, border: 'none' }}>
-                          <thead><tr><th>Date</th><th>Worked</th><th>Rate</th><th>Notes</th><th style={{ textAlign: 'right' }}>Line total</th></tr></thead>
+                          <thead><tr><th>Date</th><th>Worked</th><th>Rate</th><th>Notes</th><th style={{ textAlign: 'right' }}>Line total</th><th>Approve</th></tr></thead>
                           <tbody>
                             {t.period_type === 'monthly'
                               ? Array.from(new Set([...Object.keys(t.hours || {}), ...Object.keys(t.day_types || {})]))
@@ -240,6 +295,16 @@ export default function TimesheetWorkflow() {
                                     <td className="muted">{t.day_notes?.[k] || '—'}</td>
                                     <td style={{ textAlign: 'right' }}>{pl?.day_rate != null
                                       ? money(Math.min((Number(t.hours?.[k]) || 0) / 8, 1) * (pl.rate_type === 'hourly' ? 8 : 1) * Number(pl.day_rate), pl.currency) : '—'}</td>
+                                    <td>{(Number(t.hours?.[k]) || 0) > 0 ? (
+                                      <span className="day-approve">
+                                        <button className={`tick ${t.day_approvals?.[k] === 'approved' ? 'on' : ''}`}
+                                                disabled={busy} title="Approve this day"
+                                                onClick={() => setDayApproval(t, k, 'approved')}>✓</button>
+                                        <button className={`cross ${t.day_approvals?.[k] === 'rejected' ? 'on' : ''}`}
+                                                disabled={busy} title="Query this day"
+                                                onClick={() => setDayApproval(t, k, 'rejected')}>✕</button>
+                                      </span>
+                                    ) : <span className="muted">—</span>}</td>
                                   </tr>
                                 ))
                               : DAYS.filter(([k]) => (Number(t.hours?.[k]) || 0) > 0).map(([k]) => (
@@ -251,7 +316,7 @@ export default function TimesheetWorkflow() {
                                 <td style={{ textAlign: 'right' }}>{pl?.day_rate != null ? money(lineValue(t.hours[k], pl.day_rate, pl.rate_type), pl.currency) : '—'}</td>
                               </tr>
                             ))}
-                            {t.notes && <tr><td colSpan={5} className="muted"><strong>Period notes:</strong> {t.notes}</td></tr>}
+                            {t.notes && <tr><td colSpan={6} className="muted"><strong>Period notes:</strong> {t.notes}</td></tr>}
                           </tbody>
                         </table>
 

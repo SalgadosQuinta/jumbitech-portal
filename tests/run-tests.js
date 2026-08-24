@@ -6,7 +6,7 @@
 import { JSDOM } from 'jsdom';
 import { readFileSync, existsSync, readdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { mondayOf, sumHours, weekLabel, DAYS, daysWorked, sheetValue, dayLabel, lineValue, monthWeeks, monthlyDays, periodValue, periodLabel, shiftPeriod, periodStart, monthGrid, monthDaysFromDates, monthHoursFromDates, DAY_TYPES, dayTypeMeta, unexplainedWeekdays } from '../src/lib/dates.js';
+import { mondayOf, sumHours, weekLabel, DAYS, daysWorked, sheetValue, dayLabel, lineValue, monthWeeks, monthlyDays, periodValue, periodLabel, shiftPeriod, periodStart, monthGrid, monthDaysFromDates, monthHoursFromDates, DAY_TYPES, dayTypeMeta, unexplainedWeekdays, chargeableKeys, approvedValue, approvalCounts, isDayLocked, splitValue } from '../src/lib/dates.js';
 
 let passed = 0, failed = 0;
 function t(name, fn) {
@@ -372,6 +372,49 @@ t('bounding logic picks the right endpoints', () => {
   eq(earlierOf('2026-09-01', null), '2026-09-01');
   eq(laterOf('2025-08-01', '2026-07-01'), '2026-07-01');
   eq(laterOf('2025-08-01', null), '2025-08-01');
+});
+
+t('approved value counts only the approved days', () => {
+  const h = { '2026-07-01': 8, '2026-07-02': 4, '2026-07-03': 8 };
+  const a = { '2026-07-01': 'approved', '2026-07-02': 'approved', '2026-07-03': 'rejected' };
+  eq(approvedValue('monthly', h, a, 550, 'daily'), 825);      // 1 + 0.5 days
+  eq(approvedValue('monthly', h, {}, 550, 'daily'), 0);        // nothing approved yet
+  eq(periodValue('monthly', h, 550, 'daily'), 1375);           // full sheet unchanged
+  eq(approvedValue('weekly', { mon: 8, tue: 8 }, { mon: 'approved' }, 550, 'daily'), 550);
+});
+t('approval counts track approved, queried and undecided', () => {
+  const h = { '2026-07-01': 8, '2026-07-02': 4, '2026-07-03': 8 };
+  const c = approvalCounts('monthly', h, { '2026-07-01': 'approved', '2026-07-03': 'rejected' });
+  eq(c.total, 3); eq(c.approved, 1); eq(c.rejected, 1); eq(c.undecided, 1);
+  eq(chargeableKeys('monthly', { '2026-07-01': 8, '2026-07-02': 0 }).length, 1);
+});
+t('day approvals are staff or approving-client only', () => {
+  const m = readFileSync('supabase/migrations/014_day_approvals.sql', 'utf8');
+  ok(m.includes('guard_day_approvals'), 'guard missing');
+  ok(m.includes('not public.is_staff()'), 'guard does not check staff');
+  ok(m.includes("approval_mode = 'client'"), 'client path not restricted to client-approval placements');
+  const w = readFileSync('src/pages/staff/TimesheetWorkflow.jsx', 'utf8');
+  ok(w.includes('setDayApproval'), 'per-day control missing');
+  ok(w.includes('markAllDays'), 'bulk control missing');
+  ok(w.includes('day_approvals'), 'not persisted');
+});
+
+t('approved days lock, the rest stay open', () => {
+  const a = { '2026-07-01': 'approved', '2026-07-02': 'rejected' };
+  ok(isDayLocked(a, '2026-07-01'), 'approved day should lock');
+  ok(!isDayLocked(a, '2026-07-02'), 'queried day must stay editable');
+  ok(!isDayLocked(a, '2026-07-03'), 'untouched day must stay editable');
+  const c = readFileSync('src/pages/candidate/Timesheets.jsx', 'utf8');
+  ok(c.includes('if (isDayLocked(dayApprovals, key)) return;'), 'candidate can still edit approved days');
+  ok(c.includes('&& !partlyApproved'), 'partly approved sheet must not lock entirely');
+});
+t('value splits into settled and outstanding', () => {
+  const h = { '2026-07-01': 8, '2026-07-02': 8, '2026-07-03': 4 };
+  const a = { '2026-07-01': 'approved' };
+  const s = splitValue('monthly', h, a, 500, 'daily');
+  eq(s.approved, 500);
+  eq(s.pending, 750);                       // one full day + one half day
+  eq(s.approved + s.pending, periodValue('monthly', h, 500, 'daily'));
 });
 
 // ------------------------------------------------- account control invariants
