@@ -7,7 +7,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 });
 
-export const BUILD = 'v2-staging-2026-12-19.1';
+export const BUILD = 'v2-staging-2026-12-19.2';
 export const STAGING_URL = 'https://portal.jumbitech.com/staging/';
 
 // Turn a database error into a plain sentence.

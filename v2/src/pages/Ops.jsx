@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { supabase, rpc, message } from '../lib/supabase';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../../../src/lib/config';
 import { useAuth } from '../lib/auth';
@@ -64,7 +65,7 @@ export function OpsOverview() {
           <table className="table">
             <thead><tr><th>Client</th><th className="num">Placements</th><th className="num">Last week not submitted</th><th className="num">Awaiting approval</th><th className="num">Returned</th><th className="num">To invoice</th></tr></thead>
             <tbody>{rows.map((r) => (
-              <tr key={r.o.id}><td>{r.o.name}{r.o.is_test && <em className="fc">test</em>}</td><td className="num">{r.placements}</td><td className="num">{r.missing}</td><td className="num">{r.waiting}</td><td className="num">{r.returned}</td><td className="num">{r.toInvoice}</td></tr>
+              <tr key={r.o.id}><td><Link to={`/ops/clients/${r.o.id}`}><b>{r.o.name}</b></Link>{r.o.is_test && <em className="fc">test</em>}</td><td className="num">{r.placements}</td><td className="num">{r.missing}</td><td className="num">{r.waiting}</td><td className="num">{r.returned}</td><td className="num">{r.toInvoice}</td></tr>
             ))}</tbody>
           </table>
         </div>
@@ -167,7 +168,7 @@ export function OpsClients() {
       <div className="table-wrap"><table className="table">
         <thead><tr><th>Name</th><th>Email domain</th><th className="num">Approvers</th><th className="num">Placements</th><th>Type</th></tr></thead>
         <tbody>{clientsOf(d).map((o) => (
-          <tr key={o.id}><td>{o.name}</td><td>{o.email_domain || <span className="muted">any</span>}</td>
+          <tr key={o.id}><td><Link to={`/ops/clients/${o.id}`}><b>{o.name}</b></Link>{o.is_test && <em className="fc">test</em>}</td><td>{o.email_domain || <span className="muted">any</span>}</td>
             <td className="num">{d.members.filter((m) => m.org_id === o.id && m.active).length}</td>
             <td className="num">{d.placements.filter((p) => p.org_id === o.id && p.active).length}</td>
             <td>{o.is_test ? 'Test' : 'Live'}</td></tr>
@@ -340,3 +341,93 @@ export function OpsAudit() {
 }
 
 export { Status, periodLabel };
+
+// One client: engagements, timesheets, people, invoices and activity together.
+export function OpsClientDetail() {
+  const { id } = useParams();
+  const { d, error, load } = useData();
+  const [tab, setTab] = useState('engagements');
+  const [audit, setAudit] = useState([]);
+  useEffect(() => {
+    supabase.from('v2_audit').select('*').eq('org_id', id).order('at', { ascending: false }).limit(100).then(({ data }) => setAudit(data || []));
+  }, [id]);
+  const fmt = useMemo(() => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }), []);
+  if (!d) return <div className="loading">Loading…</div>;
+  const org = d.orgs.find((o) => o.id === id);
+  if (!org) return <Empty>Client not found. <Link to="/ops/clients">Back to clients</Link></Empty>;
+
+  const placements = d.placements.filter((p) => p.org_id === id);
+  const periods = d.periods.filter((p) => p.org_id === id && p.status !== 'draft');
+  const invoices = d.invoices.filter((i) => i.org_id === id);
+  const approvers = d.members.filter((m) => m.org_id === id && m.active);
+  const active = placements.filter((p) => p.active);
+  const month = todayIso().slice(0, 7);
+  const sumBy = (rows, f) => {
+    const t = {};
+    rows.forEach((r) => { const c = f(r).currency || 'GBP'; t[c] = (t[c] || 0) + Number(f(r).value); });
+    return Object.entries(t).map(([c, v]) => money(v, c)).join(' + ') || money(0, 'GBP');
+  };
+  const ROLE = { approver: 'Approver', client_admin: 'Client administrator' };
+  const tabs = [['engagements', `Engagements (${placements.length})`], ['timesheets', `Timesheets (${periods.length})`],
+    ['people', `People (${approvers.length + new Set(placements.map((p) => p.contractor_id)).size})`], ['invoices', `Invoices (${invoices.length})`], ['activity', 'Activity']];
+
+  return (
+    <div className="page">
+      <p className="small"><Link to="/ops/clients">Clients</Link> / {org.name}</p>
+      <div className="page-head">
+        <h1>{org.name}{org.is_test && <em className="fc">test</em>}</h1>
+        <span className="muted small">{org.email_domain ? `Approvers on @${org.email_domain}` : 'Any email domain'}</span>
+      </div>
+      {error && <Notice tone="bad">{error}</Notice>}
+      <div className="stats">
+        <Stat label="Active engagements" value={active.length} />
+        <Stat label="Awaiting approval" value={periods.filter((p) => p.status === 'submitted').length} tone={periods.some((p) => p.status === 'submitted') ? 'warn' : ''} />
+        <Stat label="Returned" value={periods.filter((p) => p.status === 'queried').length} tone={periods.some((p) => p.status === 'queried') ? 'bad' : ''} />
+        <Stat label="Approved this month" value={sumBy(periods.filter((p) => p.status === 'approved' && p.period_start.slice(0, 7) === month), (p) => ({ currency: p.v2_placements?.currency, value: p.value }))} />
+        <Stat label="Invoiced to date" value={sumBy(invoices, (i) => ({ currency: i.currency, value: i.total }))} />
+      </div>
+      <div className="seg">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+
+      {tab === 'engagements' && (placements.length === 0 ? <Empty>No engagements yet.</Empty> : (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Contractor</th><th>Role</th><th className="num">Day rate</th><th>Approval</th><th>Start</th><th className="num">Days this month</th><th>Last week</th><th>Status</th></tr></thead>
+          <tbody>{placements.map((p) => {
+            const ps = d.periods.filter((x) => x.placement_id === p.id);
+            const last = ps.sort((a, b) => (a.period_start < b.period_start ? 1 : -1))[0];
+            const days = ps.filter((x) => x.period_start.slice(0, 7) === month && x.status !== 'draft').reduce((t, x) => t + Number(x.chargeable_days), 0);
+            return (
+              <tr key={p.id}><td>{p.contractor_name}</td><td>{p.role_title}</td><td className="num">{money(p.day_rate, p.currency)}</td>
+                <td>{{ client: 'Client', jumbitech: 'JumbiTech', auto: 'Automatic' }[p.approval_mode]}</td><td>{p.start_date}</td>
+                <td className="num">{days}</td><td>{last ? <Status status={last.status} /> : '—'}</td><td>{p.active ? 'Active' : 'Ended'}</td></tr>
+            );
+          })}</tbody>
+        </table></div>
+      ))}
+      {tab === 'timesheets' && (periods.length === 0 ? <Empty>No timesheets yet.</Empty> : <PeriodTable rows={periods} onChanged={load} mode="ops" />)}
+      {tab === 'people' && (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead>
+          <tbody>
+            {approvers.map((m) => <tr key={m.user_id}><td>{m.full_name}</td><td>{m.email}</td><td>{ROLE[m.role]}</td></tr>)}
+            {[...new Map(placements.map((p) => [p.contractor_id, p])).values()].map((p) => {
+              const m = d.members.find((x) => x.user_id === p.contractor_id);
+              return <tr key={p.contractor_id}><td>{p.contractor_name}</td><td>{m?.email || ''}</td><td>Contractor · {p.role_title}</td></tr>;
+            })}
+          </tbody>
+        </table></div>
+      )}
+      {tab === 'invoices' && (invoices.length === 0 ? <Empty>No invoices yet.</Empty> : (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Month</th><th className="num">Days</th><th className="num">Total</th><th>Status</th></tr></thead>
+          <tbody>{invoices.map((i) => <tr key={i.id}><td>{monthLabel(i.month)}</td><td className="num">{Number(i.days)}</td><td className="num">{money(i.total, i.currency)}</td><td>{i.status === 'issued' ? 'Issued' : 'Void'}</td></tr>)}</tbody>
+        </table></div>
+      ))}
+      {tab === 'activity' && (audit.length === 0 ? <Empty>No activity yet.</Empty> : (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>When</th><th>Action</th><th>Detail</th></tr></thead>
+          <tbody>{audit.map((r) => <tr key={r.id}><td>{fmt.format(new Date(r.at))}</td><td>{r.action}</td><td className="small">{Object.entries(r.detail || {}).filter(([k]) => k !== 'sample').map(([k, v]) => `${k}: ${v}`).join(' · ')}</td></tr>)}</tbody>
+        </table></div>
+      ))}
+    </div>
+  );
+}
