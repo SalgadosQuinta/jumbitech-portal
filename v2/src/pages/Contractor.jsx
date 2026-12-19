@@ -172,6 +172,12 @@ function WeekCalendar({ periods, byStart, open, onPick }) {
           })}
         </div>
       ))}
+      <div className="cal-key" aria-label="Key">
+        {[['full', 'Worked'], ['half', 'Half day'], ['leave', 'Leave or holiday'], ['sick', 'Sick'], ['off', 'Not working'], ['', 'Not entered']].map(([t, l]) => (
+          <span key={l}><i className={`cal-d ${t ? 't-' + t : ''}`} />{l}</span>
+        ))}
+        <span><i className="cal-d today" />Today</span>
+      </div>
     </div>
   );
 }
