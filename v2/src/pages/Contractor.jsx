@@ -41,6 +41,18 @@ export default function Contractor() {
 
 function PlacementBlock({ pl, rows, selected, onSelect, onChanged }) {
   const periods = useMemo(() => periodsFor(pl), [pl]);
+  const [approvers, setApprovers] = useState(null);
+  useEffect(() => {
+    let live = true;
+    rpc('v2_placement_approvers', { p_placement: pl.id }).then((r) => live && setApprovers(r || [])).catch(() => live && setApprovers([]));
+    return () => { live = false; };
+  }, [pl.id]);
+  const orgName = pl.v2_orgs?.name || (pl.approval_mode === 'client' ? approvers?.[0]?.org_name : '');
+  const approverText = pl.approval_mode === 'auto' ? 'Approved automatically'
+    : approvers === null ? '…'
+    : approvers.length ? approvers.map((a) => a.full_name || a.org_name).join(', ') + (pl.approval_mode === 'client' && approvers[0]?.org_name ? ` (${approvers[0].org_name})` : '')
+    : (pl.approval_mode === 'client' ? `${pl.v2_orgs?.name || 'the client'} (approver to be added)` : 'JumbiTech');
+
   const byStart = Object.fromEntries(rows.map((r) => [r.period_start, r]));
   const current = periods[0];
   const open = selected && selected.placement === pl.id ? selected : current ? { placement: pl.id, ...current } : null;
@@ -50,8 +62,8 @@ function PlacementBlock({ pl, rows, selected, onSelect, onChanged }) {
     <section className="card">
       <div className="card-head">
         <div>
-          <h2>{pl.role_title || 'Placement'} <span className="muted">· {pl.v2_orgs?.name}</span></h2>
-          <p className="muted small">{money(pl.day_rate, pl.currency)} a day · approved by {pl.approval_mode === 'client' ? pl.v2_orgs?.name : pl.approval_mode === 'auto' ? 'automatic approval' : 'JumbiTech'}</p>
+          <h2>{pl.role_title || 'Placement'} {orgName && <span className="muted">· {orgName}</span>}</h2>
+          <p className="muted small">{money(pl.day_rate, pl.currency)} a day</p>
         </div>
         <div className="stats">
           <Stat label="Approved this month" value={`${monthApproved.reduce((t, r) => t + Number(r.chargeable_days), 0)} days`} />
@@ -60,28 +72,18 @@ function PlacementBlock({ pl, rows, selected, onSelect, onChanged }) {
       </div>
       <div className="split">
         <WeekCalendar periods={periods} byStart={byStart} open={open} onPick={(p) => onSelect({ placement: pl.id, ...p })} />
-        {open && <WeekEditor key={open.start} pl={pl} period={open} row={byStart[open.start]} onChanged={onChanged} />}
+        {open && <WeekEditor key={open.start} pl={pl} period={open} row={byStart[open.start]} onChanged={onChanged} approverText={approverText} />}
       </div>
     </section>
   );
 }
 
-function WeekEditor({ pl, period, row, onChanged }) {
+function WeekEditor({ pl, period, row, onChanged, approverText }) {
   const days = workingDays(period.start, period.end);
   const [values, setValues] = useState(() => ({ ...(row?.days || {}) }));
   const [notes, setNotes] = useState(row?.notes || '');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
-  const [approvers, setApprovers] = useState(null);
-  useEffect(() => {
-    let live = true;
-    rpc('v2_placement_approvers', { p_placement: pl.id }).then((r) => live && setApprovers(r || [])).catch(() => live && setApprovers([]));
-    return () => { live = false; };
-  }, [pl.id]);
-  const approverText = pl.approval_mode === 'auto' ? 'Approved automatically'
-    : approvers === null ? '…'
-    : approvers.length ? approvers.map((a) => a.full_name || a.org_name).join(', ') + (pl.approval_mode === 'client' && approvers[0]?.org_name ? ` (${approvers[0].org_name})` : '')
-    : (pl.approval_mode === 'client' ? `${pl.v2_orgs?.name || 'the client'} (approver to be added)` : 'JumbiTech');
   const editable = !row || ['draft', 'queried'].includes(row.status);
   const today = todayIso();
   const canSubmit = canSubmitOn(period.start, period.end, today);
@@ -152,6 +154,7 @@ function WeekCalendar({ periods, byStart, open, onPick }) {
   const today = todayIso();
   const months = [];
   for (const p of periods) {
+    if (!workingDays(p.start, p.end).length) continue;
     const key = p.start.slice(0, 7);
     let m = months.find((x) => x.key === key);
     if (!m) { m = { key, label: monthLabel(p.start), weeks: [] }; months.push(m); }
