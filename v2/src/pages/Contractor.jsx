@@ -162,6 +162,12 @@ function WeekCalendar({ periods, byStart, open, onPick }) {
   }
   return (
     <div className="weeks" aria-label="Weeks by month">
+      <div className="cal-key" aria-label="Key">
+        {[['full', 'Worked'], ['half', 'Half day'], ['leave', 'Leave or holiday'], ['sick', 'Sick'], ['off', 'Not working'], ['', 'Not entered']].map(([t, l]) => (
+          <span key={l}><i className={`cal-d ${t ? 't-' + t : ''}`} />{l}</span>
+        ))}
+        <span><i className="cal-d today" />Today</span>
+      </div>
       {months.map((m) => (
         <div key={m.key} className="cal-month">
           <div className="cal-title">{m.label}</div>
@@ -186,12 +192,6 @@ function WeekCalendar({ periods, byStart, open, onPick }) {
           })}
         </div>
       ))}
-      <div className="cal-key" aria-label="Key">
-        {[['full', 'Worked'], ['half', 'Half day'], ['leave', 'Leave or holiday'], ['sick', 'Sick'], ['off', 'Not working'], ['', 'Not entered']].map(([t, l]) => (
-          <span key={l}><i className={`cal-d ${t ? 't-' + t : ''}`} />{l}</span>
-        ))}
-        <span><i className="cal-d today" />Today</span>
-      </div>
     </div>
   );
 }
