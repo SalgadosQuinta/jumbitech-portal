@@ -215,7 +215,8 @@ function PayRecord({ pl, rows, payouts }) {
   for (const p of payouts) months[p.month.slice(0, 7)] ||= { key: p.month.slice(0, 7), approved: 0, pending: 0 };
   const list = Object.values(months).sort((a, b) => (a.key < b.key ? 1 : -1));
   const paidOf = (k) => payouts.find((p) => p.month.slice(0, 7) === k);
-  const paidTotal = payouts.reduce((t, p) => t + Number(p.amount), 0);
+  const paidBy = payouts.reduce((t, p) => ({ ...t, [p.currency]: (t[p.currency] || 0) + Number(p.amount) }), {});
+  const paidText = Object.keys(paidBy).length ? Object.entries(paidBy).map(([c, v]) => money(v, c)).join(' + ') : money(0, cur);
   const owed = rate == null ? null : list.reduce((t, m) => t + (paidOf(m.key) ? 0 : m.approved * rate), 0);
   const fmtDate = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
@@ -224,7 +225,7 @@ function PayRecord({ pl, rows, payouts }) {
       <div className="pay-head">
         <h3>My pay</h3>
         <div className="stats">
-          <Stat label="Paid to date" value={money(paidTotal, cur)} />
+          <Stat label="Paid to date" value={paidText} />
           <Stat label="Yet to be paid" value={owed == null ? 'TBC' : money(owed, cur)} tone={owed ? 'warn' : ''} />
         </div>
       </div>
