@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase, rpc } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import {
-  DAY_TYPES, periodsFor, workingDays, opensOn, canSubmitOn, chargeable, dayLabel, periodLabel, money, todayIso,
+  DAY_TYPES, periodsFor, workingDays, opensOn, canSubmitOn, chargeable, dayLabel, periodLabel, money, todayIso, mondayOf, addDays, monthLabel,
 } from '../lib/periods';
 import { Empty, Notice, Status, Stat } from '../components/ui';
 
@@ -59,18 +59,7 @@ function PlacementBlock({ pl, rows, selected, onSelect, onChanged }) {
         </div>
       </div>
       <div className="split">
-        <div className="weeks" role="list" aria-label="Weeks">
-          {periods.slice(0, 12).map((p) => {
-            const r = byStart[p.start];
-            const active = open && open.start === p.start;
-            return (
-              <button key={p.start} role="listitem" className={`week ${active ? 'on' : ''}`} onClick={() => onSelect({ placement: pl.id, ...p })}>
-                <span>{periodLabel(p)}</span>
-                <Status status={r?.status || 'none'} />
-              </button>
-            );
-          })}
-        </div>
+        <WeekCalendar periods={periods} byStart={byStart} open={open} onPick={(p) => onSelect({ placement: pl.id, ...p })} />
         {open && <WeekEditor key={open.start} pl={pl} period={open} row={byStart[open.start]} onChanged={onChanged} />}
       </div>
     </section>
@@ -143,6 +132,46 @@ function WeekEditor({ pl, period, row, onChanged }) {
       </div>
       {editable && !canSubmit && <p className="muted small">Submission opens on {dayLabel(opensOn(period.start, period.end))}.</p>}
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+    </div>
+  );
+}
+
+// Vertical calendar: months newest first, weeks in date order within each month.
+function WeekCalendar({ periods, byStart, open, onPick }) {
+  const today = todayIso();
+  const months = [];
+  for (const p of periods) {
+    const key = p.start.slice(0, 7);
+    let m = months.find((x) => x.key === key);
+    if (!m) { m = { key, label: monthLabel(p.start), weeks: [] }; months.push(m); }
+    m.weeks.push(p);
+  }
+  return (
+    <div className="weeks" aria-label="Weeks by month">
+      {months.map((m) => (
+        <div key={m.key} className="cal-month">
+          <div className="cal-title">{m.label}</div>
+          <div className="cal-row cal-dow" aria-hidden="true"><span /> {['M', 'T', 'W', 'T', 'F'].map((d, i) => <span key={i}>{d}</span>)}<span /></div>
+          {m.weeks.slice().reverse().map((p, i) => {
+            const r = byStart[p.start];
+            const mon = mondayOf(p.start);
+            const active = open && open.start === p.start;
+            return (
+              <button key={p.start} className={`cal-row week ${active ? 'on' : ''}`} onClick={() => onPick(p)}
+                aria-label={`Week ${i + 1}, ${periodLabel(p)}`}>
+                <span className="cal-wk">Week {i + 1}<small>w/c {dayLabel(mon).replace(/^\w+ /, '')}</small></span>
+                {[0, 1, 2, 3, 4].map((k) => {
+                  const d = addDays(mon, k);
+                  const inside = d >= p.start && d <= p.end;
+                  const t = r?.days?.[d];
+                  return <span key={k} className={`cal-d ${inside ? '' : 'out'} ${t ? 't-' + t : ''} ${d === today ? 'today' : ''}`}>{inside ? Number(d.slice(8)) : ''}</span>;
+                })}
+                <Status status={r?.status || 'none'} />
+              </button>
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }

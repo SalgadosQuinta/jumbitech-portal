@@ -106,7 +106,7 @@ em.fc { font-style: normal; font-size: 11px; font-weight: 600; color: var(--gold
 
 /* contractor week editor */
 .split { display: flex; gap: 20px; flex-wrap: wrap; }
-.weeks { flex: 1 1 240px; max-width: 300px; display: flex; flex-direction: column; gap: 4px; }
+.weeks { flex: 1 1 380px; max-width: 440px; display: flex; flex-direction: column; gap: 4px; }
 .week { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid transparent; border-radius: 8px; background: transparent; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .week:hover { background: var(--gold-l); }
 .week.on { border-color: var(--gold-m); background: var(--gold-l); font-weight: 600; }
@@ -136,3 +136,18 @@ em.fc { font-style: normal; font-size: 11px; font-weight: 600; color: var(--gold
   .who-name { display: none; }
   .content { padding: 20px 14px 40px; }
 }
+
+/* vertical calendar of weeks */
+.cal-month { margin-bottom: 14px; }
+.cal-title { font-weight: 700; font-size: 15px; padding: 4px 4px 6px; border-bottom: 1px solid var(--line, #e6e8eb); margin-bottom: 4px; }
+.cal-row { display: grid !important; grid-template-columns: 92px repeat(5, 30px) 1fr; align-items: center; gap: 6px; }
+.cal-dow { font-size: 11px; font-weight: 700; color: var(--muted, #6b7280); padding: 2px 12px; }
+.cal-dow span { text-align: center; }
+.cal-wk { display: flex; flex-direction: column; font-size: 13px; font-weight: 600; line-height: 1.2; }
+.cal-wk small { font-weight: 400; color: var(--muted, #6b7280); font-size: 11px; }
+.cal-d { display: grid; place-items: center; height: 28px; border-radius: 6px; font-size: 12px; background: #f3f4f6; }
+.cal-d.out { background: transparent; }
+.cal-d.today { outline: 2px solid var(--gold-m, #c9982a); }
+.cal-d.t-full { background: #d1fae5; } .cal-d.t-half { background: #ecfccb; }
+.cal-d.t-leave, .cal-d.t-holiday { background: #dbeafe; } .cal-d.t-sick { background: #fee2e2; } .cal-d.t-off { background: #e5e7eb; color: #9ca3af; }
+.cal-row .status, .cal-row > :last-child { justify-self: end; }
