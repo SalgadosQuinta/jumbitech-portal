@@ -29,14 +29,15 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   global: { fetch: viewAsFetch },
 });
 
-export const BUILD = 'v2-staging-2026-12-19.4';
+export const BUILD = 'v2-staging-2026-12-19.5';
 export const STAGING_URL = 'https://portal.jumbitech.com/staging/';
 
 // Turn a database error into a plain sentence.
 export function message(err) {
   if (!err) return '';
-  const m = err.message || String(err);
-  return m.replace(/^.*?ERROR:\s*/i, '');
+  const m = (err.message || String(err)).replace(/^.*?ERROR:\s*/i, '').trim();
+  if (!m || m === '{}' || m === '[object Object]') return 'Something went wrong on our side, for example the email could not be sent. Please try again shortly, or sign in with your password.';
+  return m;
 }
 
 export async function rpc(name, args) {
