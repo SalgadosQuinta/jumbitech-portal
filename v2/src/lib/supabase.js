@@ -29,7 +29,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   global: { fetch: viewAsFetch },
 });
 
-export const BUILD = 'v2-staging-2026-12-19.3';
+export const BUILD = 'v2-staging-2026-12-19.4';
 export const STAGING_URL = 'https://portal.jumbitech.com/staging/';
 
 // Turn a database error into a plain sentence.

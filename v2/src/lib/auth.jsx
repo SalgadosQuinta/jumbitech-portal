@@ -52,6 +52,9 @@ export function AuthProvider({ children }) {
     let alive = true;
     supabase.auth.getSession().then(async ({ data }) => {
       if (!alive) return;
+      if (/access_token=|refresh_token=|error_description=/.test(window.location.hash)) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search + '#/');
+      }
       await load(data.session);
       setLoading(false);
     });
@@ -59,17 +62,28 @@ export function AuthProvider({ children }) {
     return () => { alive = false; sub.subscription.unsubscribe(); };
   }, [load]);
 
-  // Idle sign out.
+  // Idle sign out. Activity in any tab counts, because the session is shared
+  // across tabs: one idle background tab must not sign out the tab in use.
+  // A page restored by the Back button checks the shared time, not its own.
   useEffect(() => {
     if (!session) return undefined;
-    const touch = () => { lastActive.current = Date.now(); };
-    const events = ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'];
+    const KEY = 'jt2_last_active';
+    const shared = () => { try { return Number(localStorage.getItem(KEY)) || 0; } catch { return 0; } };
+    const touch = () => {
+      const now = Date.now();
+      if (now - lastActive.current < 15000 && shared()) return;
+      lastActive.current = now;
+      try { localStorage.setItem(KEY, String(now)); } catch { /* ignore */ }
+    };
+    touch();
+    const events = ['mousemove', 'keydown', 'click', 'touchstart', 'scroll', 'focus', 'pageshow'];
     events.forEach((e) => window.addEventListener(e, touch, { passive: true }));
     const timer = setInterval(async () => {
-      if (Date.now() - lastActive.current > IDLE_MS) {
+      const last = Math.max(lastActive.current, shared());
+      if (document.visibilityState === 'visible' && Date.now() - last > IDLE_MS) {
         sessionStorage.setItem('jt2_idle', '1');
         setViewAs('');
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' });
       }
     }, 30000);
     return () => { events.forEach((e) => window.removeEventListener(e, touch)); clearInterval(timer); };
@@ -97,7 +111,7 @@ export function AuthProvider({ children }) {
     clientOrgs: (memberships || []).filter((m) => m.v2_orgs?.kind === 'client').map((m) => m.v2_orgs),
     name: agency?.full_name || (memberships || [])[0]?.full_name || session?.user?.email || '',
     reload: async () => { const { data } = await supabase.auth.getSession(); await load(data.session); },
-    signOut: () => { setViewAs(''); return supabase.auth.signOut(); },
+    signOut: () => { setViewAs(''); return supabase.auth.signOut({ scope: 'local' }); },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

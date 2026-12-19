@@ -4,6 +4,15 @@ import { useAuth } from '../lib/auth';
 import { DAY_TYPES, dayLabel, money, periodLabel } from '../lib/periods';
 import { Empty, Modal, Notice, Status, Stat } from '../components/ui';
 
+// Days worked, split into full and half days, from the week's entries.
+export function daysWorked(row) {
+  const v = Object.values(row.days || {});
+  const full = v.filter((t) => t === 'full').length;
+  const half = v.filter((t) => t === 'half').length;
+  const parts = [full && `${full} full`, half && `${half} half`].filter(Boolean).join(', ');
+  return { total: Number(row.chargeable_days), text: parts || 'none' };
+}
+
 export const PERIOD_SELECT = '*, v2_placements(role_title, day_rate, currency, approval_mode, contractor_id, contractor_name), v2_orgs(name)';
 
 // Client approver: weeks waiting, one click approve, or return with a note.
@@ -49,7 +58,7 @@ export function PeriodTable({ rows, onChanged, mode }) {
     <>
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th>Week</th>{mode === 'ops' && <th>Client</th>}<th>Contractor</th><th>Role</th><th className="num">Days</th><th className="num">Value</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>Week</th>{mode === 'ops' && <th>Client</th>}<th>Contractor</th><th>Role</th><th className="num">Days worked</th>{mode === 'ops' && <th className="num">Value</th>}<th>Status</th><th /></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
@@ -57,8 +66,8 @@ export function PeriodTable({ rows, onChanged, mode }) {
                 {mode === 'ops' && <td>{r.v2_orgs?.name}</td>}
                 <td>{r.v2_placements?.contractor_name || '…'}</td>
                 <td>{r.v2_placements?.role_title}</td>
-                <td className="num">{Number(r.chargeable_days)}{(r.forecast || []).length > 0 && <em className="fc">incl. forecast</em>}</td>
-                <td className="num">{money(r.value, r.v2_placements?.currency)}</td>
+                <td className="num">{Number(r.chargeable_days)} <span className="muted small">({daysWorked(r).text})</span>{(r.forecast || []).length > 0 && <em className="fc">incl. forecast</em>}</td>
+                {mode === 'ops' && <td className="num">{money(r.value, r.v2_placements?.currency)}</td>}
                 <td><Status status={r.status} />{r.on_behalf && <em className="fc">on behalf</em>}{r.invoice_id && <em className="fc">invoiced</em>}</td>
                 <td><button className="btn sm" onClick={() => setOpen(r)}>{r.status === 'submitted' ? 'Review' : 'View'}</button></td>
               </tr>
@@ -86,7 +95,7 @@ function Review({ row, name, mode, onClose, onDone }) {
 
   return (
     <Modal title={`${name || 'Contractor'} · ${periodLabel(row)}`} onClose={onClose}>
-      <p className="muted small">{row.v2_orgs?.name} · {pl.role_title} · {money(pl.day_rate, pl.currency)} a day</p>
+      <p className="muted small">{row.v2_orgs?.name} · {pl.role_title}{mode === 'ops' ? ` · ${money(pl.day_rate, pl.currency)} a day` : ''}</p>
       <table className="table compact">
         <tbody>
           {Object.keys(row.days || {}).sort().map((d) => (
@@ -94,7 +103,7 @@ function Review({ row, name, mode, onClose, onDone }) {
           ))}
         </tbody>
       </table>
-      <p><b>{Number(row.chargeable_days)} days · {money(row.value, pl.currency)}</b></p>
+      <p><b>{Number(row.chargeable_days)} days worked</b> <span className="muted">({daysWorked(row).text})</span>{mode === 'ops' && <b> · {money(row.value, pl.currency)}</b>}</p>
       {row.notes && <Notice>Contractor note: {row.notes}</Notice>}
       {row.decision_note && row.status !== 'submitted' && <Notice>Decision note: {row.decision_note}</Notice>}
       {error && <Notice tone="bad">{error}</Notice>}
