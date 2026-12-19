@@ -26,7 +26,7 @@ function useData() {
   return { d, error, load };
 }
 
-const CURRENCIES = ['USD', 'GBP', 'EUR', 'KES', 'ZAR', 'CHF'];
+const CURRENCIES = ['GBP', 'USD', 'EUR', 'KES', 'ZAR', 'CHF'];
 const payCurOf = (pl) => pl.contractor_currency || pl.currency;
 const clientsOf = (d) => d.orgs.filter((o) => o.kind === 'client');
 
@@ -291,7 +291,7 @@ export function OpsPlacements() {
 function PlacementForm({ p, orgs, contractors, onClose, onSaved }) {
   const [f, setF] = useState({
     org: p.org_id || orgs[0]?.id || '', contractor: p.contractor_id || contractors[0]?.user_id || '', title: p.role_title || '',
-    rate: p.day_rate ?? '', currency: p.currency || 'USD', pay: p.contractor_rate ?? '', payCur: p.contractor_currency || 'GBP', mode: p.approval_mode || 'client', start: p.start_date || todayIso(), end: p.end_date || '', active: p.active ?? true,
+    rate: p.day_rate ?? '', currency: p.currency || 'GBP', pay: p.contractor_rate ?? '', payCur: p.contractor_currency || 'USD', mode: p.approval_mode || 'client', start: p.start_date || todayIso(), end: p.end_date || '', active: p.active ?? true,
   });
   const [error, setError] = useState('');
   async function save(e) {
@@ -590,7 +590,7 @@ function PayoutForm({ r, onClose, onSaved }) {
 
 function RateForm({ pl, onClose, onSaved }) {
   const [rate, setRate] = useState(pl.contractor_rate ?? '');
-  const [cur, setCur] = useState(payCurOf(pl) || 'GBP');
+  const [cur, setCur] = useState(pl.contractor_currency || 'USD');
   const [err, setErr] = useState('');
   async function save() {
     try { await rpc('v2_set_contractor_pay', { p_placement: pl.id, p_rate: rate === '' ? null : Number(rate), p_currency: rate === '' ? null : cur }); await onSaved(); }
