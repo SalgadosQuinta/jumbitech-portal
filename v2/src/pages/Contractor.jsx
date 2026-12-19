@@ -72,6 +72,16 @@ function WeekEditor({ pl, period, row, onChanged }) {
   const [notes, setNotes] = useState(row?.notes || '');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
+  const [approvers, setApprovers] = useState(null);
+  useEffect(() => {
+    let live = true;
+    rpc('v2_placement_approvers', { p_placement: pl.id }).then((r) => live && setApprovers(r || [])).catch(() => live && setApprovers([]));
+    return () => { live = false; };
+  }, [pl.id]);
+  const approverText = pl.approval_mode === 'auto' ? 'Approved automatically'
+    : approvers === null ? '…'
+    : approvers.length ? approvers.map((a) => a.full_name || a.org_name).join(', ') + (pl.approval_mode === 'client' && approvers[0]?.org_name ? ` (${approvers[0].org_name})` : '')
+    : (pl.approval_mode === 'client' ? `${pl.v2_orgs?.name || 'the client'} (approver to be added)` : 'JumbiTech');
   const editable = !row || ['draft', 'queried'].includes(row.status);
   const today = todayIso();
   const canSubmit = canSubmitOn(period.start, period.end, today);
@@ -130,6 +140,7 @@ function WeekEditor({ pl, period, row, onChanged }) {
           </div>
         )}
       </div>
+      <p className="approver small"><span className="muted">Approver:</span> {approverText}</p>
       {editable && !canSubmit && <p className="muted small">Submission opens on {dayLabel(opensOn(period.start, period.end))}.</p>}
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
     </div>
