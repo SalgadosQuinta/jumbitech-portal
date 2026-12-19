@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { supabase, rpc } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
+import {
+  DAY_TYPES, periodsFor, workingDays, opensOn, canSubmitOn, chargeable, dayLabel, periodLabel, money, todayIso,
+} from '../lib/periods';
+import { Empty, Notice, Status, Stat } from '../components/ui';
+
+export default function Contractor() {
+  const { user } = useAuth();
+  const [placements, setPlacements] = useState(null);
+  const [rows, setRows] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    const [{ data: pl, error: e1 }, { data: ps, error: e2 }] = await Promise.all([
+      supabase.from('v2_placements').select('*, v2_orgs(name)').eq('contractor_id', user.id).eq('active', true).order('start_date'),
+      supabase.from('v2_periods').select('*').eq('contractor_id', user.id),
+    ]);
+    if (e1 || e2) setError((e1 || e2).message);
+    setPlacements(pl || []);
+    setRows(ps || []);
+  }, [user.id]);
+  useEffect(() => { load(); }, [load]);
+
+  if (placements === null) return <div className="loading">Loading…</div>;
+  if (!placements.length) return <Empty>You have no active placements yet. JumbiTech will set them up.</Empty>;
+
+  return (
+    <div className="page">
+      <h1>My timesheets</h1>
+      {error && <Notice tone="bad">{error}</Notice>}
+      {placements.map((pl) => (
+        <PlacementBlock key={pl.id} pl={pl} rows={rows.filter((r) => r.placement_id === pl.id)}
+          selected={selected} onSelect={setSelected} onChanged={load} />
+      ))}
+    </div>
+  );
+}
+
+function PlacementBlock({ pl, rows, selected, onSelect, onChanged }) {
+  const periods = useMemo(() => periodsFor(pl), [pl]);
+  const byStart = Object.fromEntries(rows.map((r) => [r.period_start, r]));
+  const current = periods[0];
+  const open = selected && selected.placement === pl.id ? selected : current ? { placement: pl.id, ...current } : null;
+  const monthApproved = rows.filter((r) => r.status === 'approved' && r.period_start.slice(0, 7) === todayIso().slice(0, 7));
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div>
+          <h2>{pl.role_title || 'Placement'} <span className="muted">· {pl.v2_orgs?.name}</span></h2>
+          <p className="muted small">{money(pl.day_rate, pl.currency)} a day · approved by {pl.approval_mode === 'client' ? pl.v2_orgs?.name : pl.approval_mode === 'auto' ? 'automatic approval' : 'JumbiTech'}</p>
+        </div>
+        <div className="stats">
+          <Stat label="Approved this month" value={`${monthApproved.reduce((t, r) => t + Number(r.chargeable_days), 0)} days`} />
+          <Stat label="Value this month" value={money(monthApproved.reduce((t, r) => t + Number(r.value), 0), pl.currency)} />
+        </div>
+      </div>
+      <div className="split">
+        <div className="weeks" role="list" aria-label="Weeks">
+          {periods.slice(0, 12).map((p) => {
+            const r = byStart[p.start];
+            const active = open && open.start === p.start;
+            return (
+              <button key={p.start} role="listitem" className={`week ${active ? 'on' : ''}`} onClick={() => onSelect({ placement: pl.id, ...p })}>
+                <span>{periodLabel(p)}</span>
+                <Status status={r?.status || 'none'} />
+              </button>
+            );
+          })}
+        </div>
+        {open && <WeekEditor key={open.start} pl={pl} period={open} row={byStart[open.start]} onChanged={onChanged} />}
+      </div>
+    </section>
+  );
+}
+
+function WeekEditor({ pl, period, row, onChanged }) {
+  const days = workingDays(period.start, period.end);
+  const [values, setValues] = useState(() => ({ ...(row?.days || {}) }));
+  const [notes, setNotes] = useState(row?.notes || '');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const editable = !row || ['draft', 'queried'].includes(row.status);
+  const today = todayIso();
+  const canSubmit = canSubmitOn(period.start, period.end, today);
+  const forecast = new Set(row?.forecast || []);
+  const unentered = days.filter((d) => !values[d]);
+  const total = chargeable({ ...values, ...Object.fromEntries(unentered.map((d) => [d, 'full'])) });
+
+  async function save(submit) {
+    setBusy(true); setMsg(null);
+    try {
+      const id = await rpc('v2_save_days', { p_placement: pl.id, p_start: period.start, p_end: period.end, p_days: values, p_notes: notes });
+      if (submit) await rpc('v2_submit', { p_period: id });
+      setMsg({ tone: 'good', text: submit ? 'Submitted for approval.' : 'Saved.' });
+      await onChanged();
+    } catch (e) {
+      setMsg({ tone: 'bad', text: e.message });
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="editor">
+      <div className="editor-head">
+        <h3>{periodLabel(period)}</h3>
+        <Status status={row?.status || 'none'} />
+      </div>
+      {row?.status === 'queried' && <Notice tone="bad">Returned: {row.decision_note || 'please check and resubmit.'}</Notice>}
+      {row?.status === 'approved' && <Notice tone="good">Approved{row.on_behalf ? ' by JumbiTech on the client’s behalf' : ''}. Ask JumbiTech if something needs to change.</Notice>}
+      <div className="days">
+        {days.map((d) => (
+          <div key={d} className={`day ${d > today ? 'future' : ''}`}>
+            <span className="day-l">{dayLabel(d)}{forecast.has(d) && <em className="fc">forecast</em>}</span>
+            <div className="chips" role="radiogroup" aria-label={dayLabel(d)}>
+              {DAY_TYPES.map((t) => (
+                <button key={t.id} role="radio" aria-checked={values[d] === t.id} disabled={!editable}
+                  className={`chip ${values[d] === t.id ? 'on' : ''} t-${t.id}`}
+                  onClick={() => setValues({ ...values, [d]: t.id })}>{t.short}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <label className="notes">Notes for the approver<textarea rows="2" value={notes} disabled={!editable} onChange={(e) => setNotes(e.target.value)} /></label>
+      <div className="editor-foot">
+        <div className="muted small">
+          {total} chargeable days · {money(total * Number(pl.day_rate), pl.currency)}
+          {editable && unentered.length > 0 && <><br />{unentered.length} day(s) not entered will be submitted as worked and marked forecast.</>}
+        </div>
+        {editable && (
+          <div className="row">
+            <button className="btn" disabled={busy} onClick={() => save(false)}>Save</button>
+            <button className="btn primary" disabled={busy || !canSubmit} onClick={() => save(true)}
+              title={canSubmit ? '' : `Submission opens on ${dayLabel(opensOn(period.start, period.end))}`}>
+              Submit week
+            </button>
+          </div>
+        )}
+      </div>
+      {editable && !canSubmit && <p className="muted small">Submission opens on {dayLabel(opensOn(period.start, period.end))}.</p>}
+      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+    </div>
+  );
+}
