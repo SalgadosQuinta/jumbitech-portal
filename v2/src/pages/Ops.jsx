@@ -26,6 +26,8 @@ function useData() {
   return { d, error, load };
 }
 
+const CURRENCIES = ['USD', 'GBP', 'EUR', 'KES', 'ZAR', 'CHF'];
+const payCurOf = (pl) => pl.contractor_currency || pl.currency;
 const clientsOf = (d) => d.orgs.filter((o) => o.kind === 'client');
 
 export function OpsOverview() {
@@ -289,13 +291,14 @@ export function OpsPlacements() {
 function PlacementForm({ p, orgs, contractors, onClose, onSaved }) {
   const [f, setF] = useState({
     org: p.org_id || orgs[0]?.id || '', contractor: p.contractor_id || contractors[0]?.user_id || '', title: p.role_title || '',
-    rate: p.day_rate ?? '', currency: p.currency || 'GBP', mode: p.approval_mode || 'client', start: p.start_date || todayIso(), end: p.end_date || '', active: p.active ?? true,
+    rate: p.day_rate ?? '', currency: p.currency || 'USD', pay: p.contractor_rate ?? '', payCur: p.contractor_currency || 'GBP', mode: p.approval_mode || 'client', start: p.start_date || todayIso(), end: p.end_date || '', active: p.active ?? true,
   });
   const [error, setError] = useState('');
   async function save(e) {
     e.preventDefault(); setError('');
     try {
-      await rpc('v2_save_placement', { p_id: p.id || null, p_org: f.org, p_contractor: f.contractor, p_title: f.title, p_rate: Number(f.rate), p_currency: f.currency, p_mode: f.mode, p_start: f.start, p_end: f.end || null, p_active: f.active });
+      const id = await rpc('v2_save_placement', { p_id: p.id || null, p_org: f.org, p_contractor: f.contractor, p_title: f.title, p_rate: Number(f.rate), p_currency: f.currency, p_mode: f.mode, p_start: f.start, p_end: f.end || null, p_active: f.active });
+      await rpc('v2_set_contractor_pay', { p_placement: id || p.id, p_rate: f.pay === '' ? null : Number(f.pay), p_currency: f.pay === '' ? null : f.payCur });
       await onSaved();
     } catch (err) { setError(err.message); }
   }
@@ -306,9 +309,14 @@ function PlacementForm({ p, orgs, contractors, onClose, onSaved }) {
         <label>Contractor<select value={f.contractor} onChange={(e) => setF({ ...f, contractor: e.target.value })} required>{contractors.map((m) => <option key={m.user_id} value={m.user_id}>{m.full_name || m.email}</option>)}</select></label>
         <label>Role title<input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required /></label>
         <div className="row">
-          <label>Client day rate<input type="number" min="0" step="0.01" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value })} required /></label>
-          <label>Currency<select value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>{['GBP', 'EUR', 'USD', 'CHF', 'KES', 'ZAR'].map((c) => <option key={c}>{c}</option>)}</select></label>
+          <label>Client (supplier) day rate<input type="number" min="0" step="0.01" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value })} required /></label>
+          <label>Client currency<select value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></label>
         </div>
+        <div className="row">
+          <label>Contractor pay per day<input type="number" min="0" step="0.01" value={f.pay} placeholder="Set later" onChange={(e) => setF({ ...f, pay: e.target.value })} /></label>
+          <label>Pay currency<select value={f.payCur} onChange={(e) => setF({ ...f, payCur: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></label>
+        </div>
+        <p className="muted small">The two rates are set separately and need not be related. The client sees only the client rate; the contractor sees only their pay.</p>
         <label>Who approves<select value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value })}><option value="client">The client</option><option value="jumbitech">JumbiTech</option><option value="auto">Automatic on submission</option></select></label>
         <div className="row">
           <label>Start<input type="date" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} required /></label>
@@ -524,7 +532,7 @@ export function OpsPayments() {
           <tr key={pl.id}>
             <td>{pl.contractor_name}</td><td>{pl.v2_orgs?.name}</td><td>{pl.role_title}</td>
             <td className="num">{money(pl.day_rate, pl.currency)}</td>
-            <td className="num">{pl.contractor_rate != null ? money(pl.contractor_rate, pl.currency) : <span className="pill warn">Not set</span>}</td>
+            <td className="num">{pl.contractor_rate != null ? money(pl.contractor_rate, payCurOf(pl)) : <span className="pill warn">Not set</span>}</td>
             <td><button className="btn sm" onClick={() => setRateEdit(pl)}>Set pay rate</button></td>
           </tr>
         ))}</tbody>
@@ -538,7 +546,7 @@ export function OpsPayments() {
             <tr key={r.pl.id + r.k}>
               <td>{monthLabel(r.k + '-01')}</td><td>{r.pl.contractor_name}</td><td>{r.pl.v2_orgs?.name}</td>
               <td className="num">{r.approved}{r.open > 0 && <em className="fc">{r.open} week(s) not approved</em>}</td>
-              <td className="num">{r.due == null ? 'Set pay rate' : money(r.due, r.pl.currency)}</td>
+              <td className="num">{r.due == null ? 'Set pay rate' : money(r.due, payCurOf(r.pl))}</td>
               <td className="num">{r.paid ? <><span className="pill good">{money(r.paid.amount, r.paid.currency)}</span><br /><span className="muted small">{r.paid.paid_on}{r.paid.reference ? ` · ${r.paid.reference}` : ''}</span></> : <span className="pill warn">Not paid</span>}</td>
               <td className="row">
                 <button className="btn sm primary" onClick={() => setEdit(r)}>{r.paid ? 'Edit' : 'Record payment'}</button>
@@ -568,9 +576,9 @@ function PayoutForm({ r, onClose, onSaved }) {
   }
   return (
     <Modal title={`Payment: ${r.pl.contractor_name}, ${monthLabel(r.k + '-01')}`} onClose={onClose}>
-      <p className="muted small">{r.approved} approved days{r.due != null ? ` · pay due ${money(r.due, r.pl.currency)}` : ''}</p>
+      <p className="muted small">{r.approved} approved days{r.due != null ? ` · pay due ${money(r.due, payCurOf(r.pl))}` : ''}</p>
       <div className="stack">
-        <label>Amount paid ({r.pl.currency})<input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+        <label>Amount paid ({payCurOf(r.pl)})<input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
         <label>Paid on<input type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} /></label>
         <label>Reference (optional, the contractor sees it)<input value={ref} onChange={(e) => setRef(e.target.value)} /></label>
       </div>
@@ -582,15 +590,19 @@ function PayoutForm({ r, onClose, onSaved }) {
 
 function RateForm({ pl, onClose, onSaved }) {
   const [rate, setRate] = useState(pl.contractor_rate ?? '');
+  const [cur, setCur] = useState(payCurOf(pl) || 'GBP');
   const [err, setErr] = useState('');
   async function save() {
-    try { await rpc('v2_set_contractor_rate', { p_placement: pl.id, p_rate: rate === '' ? null : Number(rate) }); await onSaved(); }
+    try { await rpc('v2_set_contractor_pay', { p_placement: pl.id, p_rate: rate === '' ? null : Number(rate), p_currency: rate === '' ? null : cur }); await onSaved(); }
     catch (e) { setErr(e.message); }
   }
   return (
     <Modal title={`Pay rate: ${pl.contractor_name}`} onClose={onClose}>
-      <p className="muted small">{pl.role_title} · {pl.v2_orgs?.name} · client rate {money(pl.day_rate, pl.currency)} a day</p>
-      <div className="stack"><label>Contractor pay per day ({pl.currency})<input type="number" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} /></label></div>
+      <p className="muted small">{pl.role_title} · {pl.v2_orgs?.name} · client rate {money(pl.day_rate, pl.currency)} a day (set separately)</p>
+      <div className="row">
+        <label>Contractor pay per day<input type="number" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} /></label>
+        <label>Pay currency<select value={cur} onChange={(e) => setCur(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></label>
+      </div>
       {err && <Notice tone="bad">{err}</Notice>}
       <div className="row"><button className="btn primary" onClick={save}>Save</button><button className="btn" onClick={onClose}>Cancel</button></div>
     </Modal>

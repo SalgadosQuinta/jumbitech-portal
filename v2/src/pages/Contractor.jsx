@@ -66,11 +66,11 @@ function PlacementBlock({ pl, rows, payouts, selected, onSelect, onChanged }) {
       <div className="card-head">
         <div>
           <h2>{pl.role_title || 'Placement'} {orgName && <span className="muted">· {orgName}</span>}</h2>
-          <p className="muted small">{pl.contractor_rate != null ? `Your pay: ${money(pl.contractor_rate, pl.currency)} a day` : 'Pay rate to be confirmed by JumbiTech'}</p>
+          <p className="muted small">{pl.contractor_rate != null ? `Your pay: ${money(pl.contractor_rate, pl.contractor_currency || pl.currency)} a day` : 'Pay rate to be confirmed by JumbiTech'}</p>
         </div>
         <div className="stats">
           <Stat label="Approved this month" value={`${monthApproved.reduce((t, r) => t + Number(r.chargeable_days), 0)} days`} />
-          <Stat label="Pay earned this month" value={pl.contractor_rate != null ? money(monthApproved.reduce((t, r) => t + Number(r.chargeable_days), 0) * Number(pl.contractor_rate), pl.currency) : 'TBC'} />
+          <Stat label="Pay earned this month" value={pl.contractor_rate != null ? money(monthApproved.reduce((t, r) => t + Number(r.chargeable_days), 0) * Number(pl.contractor_rate), pl.contractor_currency || pl.currency) : 'TBC'} />
         </div>
       </div>
       <div className="split">
@@ -133,7 +133,7 @@ function WeekEditor({ pl, period, row, onChanged, approverText }) {
       <label className="notes">Notes for the approver<textarea rows="2" value={notes} disabled={!editable} onChange={(e) => setNotes(e.target.value)} /></label>
       <div className="editor-foot">
         <div className="muted small">
-          {total} chargeable days{pl.contractor_rate != null ? ` · ${money(total * Number(pl.contractor_rate), pl.currency)} pay` : ''}
+          {total} chargeable days{pl.contractor_rate != null ? ` · ${money(total * Number(pl.contractor_rate), pl.contractor_currency || pl.currency)} pay` : ''}
           {editable && unentered.length > 0 && <><br />{unentered.length} day(s) not entered will be submitted as worked and marked forecast.</>}
         </div>
         {editable && (
@@ -203,6 +203,7 @@ function WeekCalendar({ periods, byStart, open, onPick }) {
 // Pay by month: approved days, pay due, and whether JumbiTech has paid it.
 function PayRecord({ pl, rows, payouts }) {
   const rate = pl.contractor_rate != null ? Number(pl.contractor_rate) : null;
+  const cur = pl.contractor_currency || pl.currency;
   const thisMonth = todayIso().slice(0, 7);
   const months = {};
   for (const r of rows) {
@@ -223,8 +224,8 @@ function PayRecord({ pl, rows, payouts }) {
       <div className="pay-head">
         <h3>My pay</h3>
         <div className="stats">
-          <Stat label="Paid to date" value={money(paidTotal, pl.currency)} />
-          <Stat label="Yet to be paid" value={owed == null ? 'TBC' : money(owed, pl.currency)} tone={owed ? 'warn' : ''} />
+          <Stat label="Paid to date" value={money(paidTotal, cur)} />
+          <Stat label="Yet to be paid" value={owed == null ? 'TBC' : money(owed, cur)} tone={owed ? 'warn' : ''} />
         </div>
       </div>
       {list.length === 0 ? <p className="muted small">Nothing yet. Pay builds up as your weeks are approved.</p> : (
@@ -244,7 +245,7 @@ function PayRecord({ pl, rows, payouts }) {
                   <tr key={m.key}>
                     <td>{monthLabel(m.key + '-01')}</td>
                     <td className="num">{m.approved}{m.pending > 0 && <em className="fc">+{m.pending} awaiting</em>}</td>
-                    <td className="num">{due == null ? 'TBC' : money(due, pl.currency)}</td>
+                    <td className="num">{due == null ? 'TBC' : money(due, cur)}</td>
                     <td className="num">{p ? money(p.amount, p.currency) : 'Not yet'}</td>
                     <td>{status}</td>
                   </tr>
