@@ -10,5 +10,5 @@ export default defineConfig({
   root,
   base: './',
   plugins: [react()],
-  build: { outDir: fileURLToPath(new URL('../docs/staging', import.meta.url)), emptyOutDir: true },
+  build: { outDir: fileURLToPath(new URL('../docs/staging', import.meta.url)), emptyOutDir: false },
 });
