@@ -431,3 +431,40 @@ export function OpsClientDetail() {
     </div>
   );
 }
+
+// Staging only: pick a sample person to act as, to test every journey.
+export function OpsViewAs() {
+  const { startViewAs } = useAuth();
+  const [people, setPeople] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    supabase.rpc('v2_sample_people').then(({ data, error: e }) => { if (e) setError(e.message); setPeople(data || []); });
+  }, []);
+  if (!people) return <div className="loading">Loading…</div>;
+  const groups = {};
+  for (const p of people) (groups[p.org_name] ||= { kind: p.org_kind, rows: [] }).rows.push(p);
+  const ROLE = { contractor: 'Contractor', approver: 'Approver', client_admin: 'Client administrator' };
+  const order = Object.entries(groups).sort(([a, x], [b, y]) => (x.kind === y.kind ? a.localeCompare(b) : x.kind === 'agency' ? -1 : 1));
+  return (
+    <div className="page">
+      <h1>View as</h1>
+      <p className="muted">Staging only. Pick any sample person to see the portal exactly as they would, and do what they can do: contractors fill in and submit weeks, approvers approve or return them. Real accounts cannot be viewed as. Your own sign in stays in place, and every action is recorded as you acting as that person.</p>
+      {error && <Notice tone="bad">{error}</Notice>}
+      {people.length === 0 ? <Empty>No sample people found. Load the sample data first.</Empty> : (
+        <div className="viewas-list">
+          {order.map(([org, g]) => (
+            <section className="card" key={org}>
+              <h2>{g.kind === 'agency' ? 'JumbiTech contractors' : org}</h2>
+              {g.rows.map((p) => (
+                <div className="viewas-person" key={p.user_id + p.org_id}>
+                  <span><b>{p.full_name || p.email}</b><br /><span className="muted small">{ROLE[p.role] || p.role}</span></span>
+                  <button className="btn sm primary" onClick={() => startViewAs(p.user_id)}>View as</button>
+                </div>
+              ))}
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

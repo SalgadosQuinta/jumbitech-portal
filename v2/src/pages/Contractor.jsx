@@ -7,7 +7,7 @@ import {
 import { Empty, Notice, Status, Stat } from '../components/ui';
 
 export default function Contractor() {
-  const { user } = useAuth();
+  const { uid } = useAuth();
   const [placements, setPlacements] = useState(null);
   const [rows, setRows] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -15,13 +15,13 @@ export default function Contractor() {
 
   const load = useCallback(async () => {
     const [{ data: pl, error: e1 }, { data: ps, error: e2 }] = await Promise.all([
-      supabase.from('v2_placements').select('*, v2_orgs(name)').eq('contractor_id', user.id).eq('active', true).order('start_date'),
-      supabase.from('v2_periods').select('*').eq('contractor_id', user.id),
+      supabase.from('v2_placements').select('*, v2_orgs(name)').eq('contractor_id', uid).eq('active', true).order('start_date'),
+      supabase.from('v2_periods').select('*').eq('contractor_id', uid),
     ]);
     if (e1 || e2) setError((e1 || e2).message);
     setPlacements(pl || []);
     setRows(ps || []);
-  }, [user.id]);
+  }, [uid]);
   useEffect(() => { load(); }, [load]);
 
   if (placements === null) return <div className="loading">Loading…</div>;

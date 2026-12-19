@@ -66,6 +66,11 @@ em.fc { font-style: normal; font-size: 11px; font-weight: 600; color: var(--gold
 
 /* shell */
 .staging-bar { background: var(--warn-bg); color: var(--warn); font-size: 13px; font-weight: 600; text-align: center; padding: 6px 12px; border-bottom: 1px solid #EBD3A0; }
+.viewas-bar { display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; background: #1F3A5F; color: #fff; font-size: 14px; padding: 10px 16px; }
+.viewas-bar .btn { background: #fff; border-color: #fff; color: #1F3A5F; }
+.viewas-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.viewas-person { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #F1ECE2; }
+.viewas-person:last-child { border-bottom: 0; }
 .top { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; padding: 12px 24px; background: #fff; border-bottom: 1px solid var(--line); }
 .nav { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
 .nav a { padding: 8px 12px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--ink-2); text-decoration: none; }

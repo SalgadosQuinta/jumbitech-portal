@@ -6,20 +6,21 @@ import SignIn from './pages/SignIn';
 import Contractor from './pages/Contractor';
 import Approvals from './pages/Approvals';
 import ClientInvoices from './pages/ClientInvoices';
-import { OpsOverview, OpsTimesheets, OpsInvoices, OpsClients, OpsPeople, OpsPlacements, OpsAudit, OpsClientDetail } from './pages/Ops';
+import { OpsOverview, OpsTimesheets, OpsInvoices, OpsClients, OpsPeople, OpsPlacements, OpsAudit, OpsClientDetail, OpsViewAs } from './pages/Ops';
 import { Empty } from './components/ui';
 import './styles.css';
 
 function Home() {
-  const { isOps, isContractor, isApprover } = useAuth();
+  const { isOps, isContractor, isApprover, realOps } = useAuth();
   if (isOps) return <Navigate to="/ops" replace />;
   if (isApprover) return <Navigate to="/approvals" replace />;
   if (isContractor) return <Navigate to="/timesheets" replace />;
+  if (realOps) return <Navigate to="/ops/view-as" replace />;
   return <Empty>Your account is not set up in the new portal yet. Ask JumbiTech to add you.</Empty>;
 }
 
 function Gate() {
-  const { loading, session, mfaDone, memberships, isOps, isContractor, isApprover } = useAuth();
+  const { loading, session, mfaDone, memberships, isOps, isContractor, isApprover, realOps, viewing } = useAuth();
   if (loading || (session && mfaDone && memberships === null)) return <div className="loading">Loading…</div>;
   if (!session || !mfaDone) return <SignIn />;
   return (
@@ -37,6 +38,7 @@ function Gate() {
         {isOps && <Route path="/ops/people" element={<OpsPeople />} />}
         {isOps && <Route path="/ops/placements" element={<OpsPlacements />} />}
         {isOps && <Route path="/ops/audit" element={<OpsAudit />} />}
+        {realOps && !viewing && <Route path="/ops/view-as" element={<OpsViewAs />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Shell>
