@@ -156,3 +156,6 @@ em.fc { font-style: normal; font-size: 11px; font-weight: 600; color: var(--gold
 .cal-key .cal-d { width: 16px; height: 16px; border-radius: 4px; }
 .cal-key .cal-d.today { background: #fff; }
 .approver { margin: 8px 0 0; text-align: right; }
+.pay { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line, #e6e8eb); }
+.pay-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.pay-head h3 { margin: 0; }

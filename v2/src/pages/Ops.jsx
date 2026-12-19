@@ -306,7 +306,7 @@ function PlacementForm({ p, orgs, contractors, onClose, onSaved }) {
         <label>Contractor<select value={f.contractor} onChange={(e) => setF({ ...f, contractor: e.target.value })} required>{contractors.map((m) => <option key={m.user_id} value={m.user_id}>{m.full_name || m.email}</option>)}</select></label>
         <label>Role title<input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required /></label>
         <div className="row">
-          <label>Day rate<input type="number" min="0" step="0.01" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value })} required /></label>
+          <label>Client day rate<input type="number" min="0" step="0.01" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value })} required /></label>
           <label>Currency<select value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>{['GBP', 'EUR', 'USD', 'CHF', 'KES', 'ZAR'].map((c) => <option key={c}>{c}</option>)}</select></label>
         </div>
         <label>Who approves<select value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value })}><option value="client">The client</option><option value="jumbitech">JumbiTech</option><option value="auto">Automatic on submission</option></select></label>
@@ -466,5 +466,133 @@ export function OpsViewAs() {
         </div>
       )}
     </div>
+  );
+}
+
+// Contractor pay: set each placement's pay rate and record monthly payments.
+export function OpsPayments() {
+  const { d, error, load } = useData();
+  const [payouts, setPayouts] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [rateEdit, setRateEdit] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const loadPayouts = useCallback(async () => {
+    const { data } = await supabase.from('v2_payouts').select('*').order('month', { ascending: false });
+    setPayouts(data || []);
+  }, []);
+  useEffect(() => { loadPayouts(); }, [loadPayouts]);
+  if (!d || payouts === null) return <div className="loading">Loading…</div>;
+
+  const thisMonth = todayIso().slice(0, 7);
+  const rows = [];
+  for (const pl of d.placements) {
+    const months = {};
+    for (const r of d.periods.filter((x) => x.placement_id === pl.id)) {
+      const k = r.period_start.slice(0, 7);
+      const m = (months[k] ||= { approved: 0, open: 0 });
+      if (r.status === 'approved') m.approved += Number(r.chargeable_days); else if (r.status !== 'draft') m.open += 1;
+    }
+    for (const [k, m] of Object.entries(months)) {
+      if (k === thisMonth) continue;
+      const paid = payouts.find((p) => p.placement_id === pl.id && p.month.slice(0, 7) === k);
+      rows.push({ pl, k, ...m, due: pl.contractor_rate != null ? m.approved * Number(pl.contractor_rate) : null, paid });
+    }
+  }
+  rows.sort((a, b) => (a.k < b.k ? 1 : a.k > b.k ? -1 : (a.pl.contractor_name || '').localeCompare(b.pl.contractor_name || '')));
+  const unpaid = rows.filter((r) => !r.paid && r.approved > 0);
+
+  async function remove(p) {
+    setMsg(null);
+    try { await rpc('v2_delete_payout', { p_id: p.id }); await loadPayouts(); } catch (e) { setMsg({ tone: 'bad', text: e.message }); }
+  }
+
+  return (
+    <div className="page">
+      <h1>Contractor pay</h1>
+      <p className="muted">Pay is approved days at each contractor's pay rate. Record a payment once it has been sent; the contractor sees it straight away. Client approvers never see pay.</p>
+      {error && <Notice tone="bad">{error}</Notice>}
+      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+      <div className="stats">
+        <Stat label="Months not yet paid" value={unpaid.length} tone={unpaid.length ? 'warn' : ''} />
+        <Stat label="Placements without a pay rate" value={d.placements.filter((p) => p.contractor_rate == null).length} />
+      </div>
+
+      <h2>Pay rates</h2>
+      <div className="table-wrap"><table className="table">
+        <thead><tr><th>Contractor</th><th>Client</th><th>Role</th><th className="num">Client rate</th><th className="num">Pay rate</th><th /></tr></thead>
+        <tbody>{d.placements.map((pl) => (
+          <tr key={pl.id}>
+            <td>{pl.contractor_name}</td><td>{pl.v2_orgs?.name}</td><td>{pl.role_title}</td>
+            <td className="num">{money(pl.day_rate, pl.currency)}</td>
+            <td className="num">{pl.contractor_rate != null ? money(pl.contractor_rate, pl.currency) : <span className="pill warn">Not set</span>}</td>
+            <td><button className="btn sm" onClick={() => setRateEdit(pl)}>Set pay rate</button></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+
+      <h2>Monthly pay</h2>
+      {rows.length === 0 ? <Empty>No completed months yet.</Empty> : (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Month</th><th>Contractor</th><th>Client</th><th className="num">Days approved</th><th className="num">Pay due</th><th className="num">Paid</th><th /></tr></thead>
+          <tbody>{rows.map((r) => (
+            <tr key={r.pl.id + r.k}>
+              <td>{monthLabel(r.k + '-01')}</td><td>{r.pl.contractor_name}</td><td>{r.pl.v2_orgs?.name}</td>
+              <td className="num">{r.approved}{r.open > 0 && <em className="fc">{r.open} week(s) not approved</em>}</td>
+              <td className="num">{r.due == null ? 'Set pay rate' : money(r.due, r.pl.currency)}</td>
+              <td className="num">{r.paid ? <><span className="pill good">{money(r.paid.amount, r.paid.currency)}</span><br /><span className="muted small">{r.paid.paid_on}{r.paid.reference ? ` · ${r.paid.reference}` : ''}</span></> : <span className="pill warn">Not paid</span>}</td>
+              <td className="row">
+                <button className="btn sm primary" onClick={() => setEdit(r)}>{r.paid ? 'Edit' : 'Record payment'}</button>
+                {r.paid && <button className="btn sm" onClick={() => remove(r.paid)}>Remove</button>}
+              </td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+
+      {edit && <PayoutForm r={edit} onClose={() => setEdit(null)} onSaved={async () => { setEdit(null); await loadPayouts(); setMsg({ tone: 'good', text: 'Payment recorded. The contractor can see it now.' }); }} />}
+      {rateEdit && <RateForm pl={rateEdit} onClose={() => setRateEdit(null)} onSaved={async () => { setRateEdit(null); await load(); }} />}
+    </div>
+  );
+}
+
+function PayoutForm({ r, onClose, onSaved }) {
+  const [amount, setAmount] = useState(r.paid ? r.paid.amount : (r.due ?? ''));
+  const [paidOn, setPaidOn] = useState(r.paid ? r.paid.paid_on : todayIso());
+  const [ref, setRef] = useState(r.paid ? r.paid.reference : '');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true); setErr('');
+    try { await rpc('v2_record_payout', { p_placement: r.pl.id, p_month: r.k + '-01', p_amount: Number(amount), p_paid_on: paidOn, p_reference: ref }); await onSaved(); }
+    catch (e) { setErr(e.message); setBusy(false); }
+  }
+  return (
+    <Modal title={`Payment: ${r.pl.contractor_name}, ${monthLabel(r.k + '-01')}`} onClose={onClose}>
+      <p className="muted small">{r.approved} approved days{r.due != null ? ` · pay due ${money(r.due, r.pl.currency)}` : ''}</p>
+      <div className="stack">
+        <label>Amount paid ({r.pl.currency})<input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+        <label>Paid on<input type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} /></label>
+        <label>Reference (optional, the contractor sees it)<input value={ref} onChange={(e) => setRef(e.target.value)} /></label>
+      </div>
+      {err && <Notice tone="bad">{err}</Notice>}
+      <div className="row"><button className="btn primary" disabled={busy || amount === ''} onClick={save}>Save payment</button><button className="btn" onClick={onClose}>Cancel</button></div>
+    </Modal>
+  );
+}
+
+function RateForm({ pl, onClose, onSaved }) {
+  const [rate, setRate] = useState(pl.contractor_rate ?? '');
+  const [err, setErr] = useState('');
+  async function save() {
+    try { await rpc('v2_set_contractor_rate', { p_placement: pl.id, p_rate: rate === '' ? null : Number(rate) }); await onSaved(); }
+    catch (e) { setErr(e.message); }
+  }
+  return (
+    <Modal title={`Pay rate: ${pl.contractor_name}`} onClose={onClose}>
+      <p className="muted small">{pl.role_title} · {pl.v2_orgs?.name} · client rate {money(pl.day_rate, pl.currency)} a day</p>
+      <div className="stack"><label>Contractor pay per day ({pl.currency})<input type="number" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} /></label></div>
+      {err && <Notice tone="bad">{err}</Notice>}
+      <div className="row"><button className="btn primary" onClick={save}>Save</button><button className="btn" onClick={onClose}>Cancel</button></div>
+    </Modal>
   );
 }

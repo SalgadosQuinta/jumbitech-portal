@@ -6,7 +6,7 @@ import SignIn from './pages/SignIn';
 import Contractor from './pages/Contractor';
 import Approvals from './pages/Approvals';
 import ClientInvoices from './pages/ClientInvoices';
-import { OpsOverview, OpsTimesheets, OpsInvoices, OpsClients, OpsPeople, OpsPlacements, OpsAudit, OpsClientDetail, OpsViewAs } from './pages/Ops';
+import { OpsOverview, OpsTimesheets, OpsInvoices, OpsClients, OpsPeople, OpsPlacements, OpsAudit, OpsClientDetail, OpsViewAs, OpsPayments } from './pages/Ops';
 import { Empty } from './components/ui';
 import './styles.css';
 
@@ -33,6 +33,7 @@ function Gate() {
         {isOps && <Route path="/ops" element={<OpsOverview />} />}
         {isOps && <Route path="/ops/timesheets" element={<OpsTimesheets />} />}
         {isOps && <Route path="/ops/invoices" element={<OpsInvoices />} />}
+        {isOps && <Route path="/ops/payments" element={<OpsPayments />} />}
         {isOps && <Route path="/ops/clients" element={<OpsClients />} />}
         {isOps && <Route path="/ops/clients/:id" element={<OpsClientDetail />} />}
         {isOps && <Route path="/ops/people" element={<OpsPeople />} />}

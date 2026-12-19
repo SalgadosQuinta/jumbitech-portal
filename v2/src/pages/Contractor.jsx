@@ -10,17 +10,20 @@ export default function Contractor() {
   const { uid } = useAuth();
   const [placements, setPlacements] = useState(null);
   const [rows, setRows] = useState([]);
+  const [payouts, setPayouts] = useState([]);
   const [selected, setSelected] = useState(null);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    const [{ data: pl, error: e1 }, { data: ps, error: e2 }] = await Promise.all([
+    const [{ data: pl, error: e1 }, { data: ps, error: e2 }, { data: po }] = await Promise.all([
       supabase.from('v2_placements').select('*, v2_orgs(name)').eq('contractor_id', uid).eq('active', true).order('start_date'),
       supabase.from('v2_periods').select('*').eq('contractor_id', uid),
+      supabase.from('v2_payouts').select('*').eq('contractor_id', uid).order('month', { ascending: false }),
     ]);
     if (e1 || e2) setError((e1 || e2).message);
     setPlacements(pl || []);
     setRows(ps || []);
+    setPayouts(po || []);
   }, [uid]);
   useEffect(() => { load(); }, [load]);
 
@@ -32,14 +35,14 @@ export default function Contractor() {
       <h1>My timesheets</h1>
       {error && <Notice tone="bad">{error}</Notice>}
       {placements.map((pl) => (
-        <PlacementBlock key={pl.id} pl={pl} rows={rows.filter((r) => r.placement_id === pl.id)}
+        <PlacementBlock key={pl.id} pl={pl} rows={rows.filter((r) => r.placement_id === pl.id)} payouts={payouts.filter((x) => x.placement_id === pl.id)}
           selected={selected} onSelect={setSelected} onChanged={load} />
       ))}
     </div>
   );
 }
 
-function PlacementBlock({ pl, rows, selected, onSelect, onChanged }) {
+function PlacementBlock({ pl, rows, payouts, selected, onSelect, onChanged }) {
   const periods = useMemo(() => periodsFor(pl), [pl]);
   const [approvers, setApprovers] = useState(null);
   useEffect(() => {
@@ -63,17 +66,18 @@ function PlacementBlock({ pl, rows, selected, onSelect, onChanged }) {
       <div className="card-head">
         <div>
           <h2>{pl.role_title || 'Placement'} {orgName && <span className="muted">· {orgName}</span>}</h2>
-          <p className="muted small">{money(pl.day_rate, pl.currency)} a day</p>
+          <p className="muted small">{pl.contractor_rate != null ? `Your pay: ${money(pl.contractor_rate, pl.currency)} a day` : 'Pay rate to be confirmed by JumbiTech'}</p>
         </div>
         <div className="stats">
           <Stat label="Approved this month" value={`${monthApproved.reduce((t, r) => t + Number(r.chargeable_days), 0)} days`} />
-          <Stat label="Value this month" value={money(monthApproved.reduce((t, r) => t + Number(r.value), 0), pl.currency)} />
+          <Stat label="Pay earned this month" value={pl.contractor_rate != null ? money(monthApproved.reduce((t, r) => t + Number(r.chargeable_days), 0) * Number(pl.contractor_rate), pl.currency) : 'TBC'} />
         </div>
       </div>
       <div className="split">
         <WeekCalendar periods={periods} byStart={byStart} open={open} onPick={(p) => onSelect({ placement: pl.id, ...p })} />
         {open && <WeekEditor key={open.start} pl={pl} period={open} row={byStart[open.start]} onChanged={onChanged} approverText={approverText} />}
       </div>
+      <PayRecord pl={pl} rows={rows} payouts={payouts} />
     </section>
   );
 }
@@ -129,7 +133,7 @@ function WeekEditor({ pl, period, row, onChanged, approverText }) {
       <label className="notes">Notes for the approver<textarea rows="2" value={notes} disabled={!editable} onChange={(e) => setNotes(e.target.value)} /></label>
       <div className="editor-foot">
         <div className="muted small">
-          {total} chargeable days · {money(total * Number(pl.day_rate), pl.currency)}
+          {total} chargeable days{pl.contractor_rate != null ? ` · ${money(total * Number(pl.contractor_rate), pl.currency)} pay` : ''}
           {editable && unentered.length > 0 && <><br />{unentered.length} day(s) not entered will be submitted as worked and marked forecast.</>}
         </div>
         {editable && (
@@ -192,6 +196,65 @@ function WeekCalendar({ periods, byStart, open, onPick }) {
           })}
         </div>
       ))}
+    </div>
+  );
+}
+
+// Pay by month: approved days, pay due, and whether JumbiTech has paid it.
+function PayRecord({ pl, rows, payouts }) {
+  const rate = pl.contractor_rate != null ? Number(pl.contractor_rate) : null;
+  const thisMonth = todayIso().slice(0, 7);
+  const months = {};
+  for (const r of rows) {
+    const k = r.period_start.slice(0, 7);
+    const m = (months[k] ||= { key: k, approved: 0, pending: 0 });
+    if (r.status === 'approved') m.approved += Number(r.chargeable_days);
+    else if (r.status === 'submitted') m.pending += Number(r.chargeable_days);
+  }
+  for (const p of payouts) months[p.month.slice(0, 7)] ||= { key: p.month.slice(0, 7), approved: 0, pending: 0 };
+  const list = Object.values(months).sort((a, b) => (a.key < b.key ? 1 : -1));
+  const paidOf = (k) => payouts.find((p) => p.month.slice(0, 7) === k);
+  const paidTotal = payouts.reduce((t, p) => t + Number(p.amount), 0);
+  const owed = rate == null ? null : list.reduce((t, m) => t + (paidOf(m.key) ? 0 : m.approved * rate), 0);
+  const fmtDate = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+  return (
+    <div className="pay">
+      <div className="pay-head">
+        <h3>My pay</h3>
+        <div className="stats">
+          <Stat label="Paid to date" value={money(paidTotal, pl.currency)} />
+          <Stat label="Yet to be paid" value={owed == null ? 'TBC' : money(owed, pl.currency)} tone={owed ? 'warn' : ''} />
+        </div>
+      </div>
+      {list.length === 0 ? <p className="muted small">Nothing yet. Pay builds up as your weeks are approved.</p> : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>Month</th><th className="num">Days approved</th><th className="num">Pay due</th><th className="num">Paid</th><th>Status</th></tr></thead>
+            <tbody>
+              {list.map((m) => {
+                const p = paidOf(m.key);
+                const due = rate == null ? null : m.approved * rate;
+                let status;
+                if (p) status = <span className="pill good">Paid {fmtDate(p.paid_on)}</span>;
+                else if (m.key === thisMonth) status = <span className="pill neutral">Month in progress</span>;
+                else if (m.pending > 0) status = <span className="pill warn">Awaiting approval</span>;
+                else status = <span className="pill warn">Not yet paid</span>;
+                return (
+                  <tr key={m.key}>
+                    <td>{monthLabel(m.key + '-01')}</td>
+                    <td className="num">{m.approved}{m.pending > 0 && <em className="fc">+{m.pending} awaiting</em>}</td>
+                    <td className="num">{due == null ? 'TBC' : money(due, pl.currency)}</td>
+                    <td className="num">{p ? money(p.amount, p.currency) : 'Not yet'}</td>
+                    <td>{status}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="muted small">Pay is for approved days at your day rate. Payment is made monthly by JumbiTech after the month ends. Ask JumbiTech if anything looks wrong.</p>
     </div>
   );
 }

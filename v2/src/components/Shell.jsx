@@ -10,7 +10,7 @@ export default function Shell({ children }) {
   const links = [];
   if (isContractor) links.push(['/timesheets', 'My timesheets']);
   if (isApprover) links.push(['/approvals', 'Approvals'], ['/client-invoices', 'Invoices']);
-  if (isOps) links.push(['/ops', 'Overview'], ['/ops/timesheets', 'Timesheets'], ['/ops/invoices', 'Invoicing'],
+  if (isOps) links.push(['/ops', 'Overview'], ['/ops/timesheets', 'Timesheets'], ['/ops/invoices', 'Invoicing'], ['/ops/payments', 'Contractor pay'],
     ['/ops/clients', 'Clients'], ['/ops/people', 'People'], ['/ops/placements', 'Placements'], ['/ops/audit', 'Activity']);
   if (realOps && !viewing) links.push(['/ops/view-as', 'View as']);
   const orgNames = (memberships || []).map((m) => m.v2_orgs?.name).filter(Boolean);
